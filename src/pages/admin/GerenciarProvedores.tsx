@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Edit2, Lock, Plug, Plus, Trash2, X } from 'lucide-react';
+import { BookOpen, Edit2, Lock, Plug, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../services/api';
+import { parseApiExample } from '../../utils/apiExampleParser';
+import { ApiIntegrationGuideModal } from '../../components/admin/ApiIntegrationGuideModal';
 
 const EMPTY_FORM = {
   id: '',
@@ -21,6 +23,8 @@ export default function GerenciarProvedores() {
   const [providers, setProviders] = useState<any[]>([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [showModal, setShowModal] = useState(false);
+  const [showGuide, setShowGuide] = useState(false);
+  const [exampleInput, setExampleInput] = useState('');
   const [loading, setLoading] = useState(true);
 
   const load = () => {
@@ -39,6 +43,7 @@ export default function GerenciarProvedores() {
 
   const openNew = () => {
     setForm(EMPTY_FORM);
+    setExampleInput('');
     setShowModal(true);
   };
 
@@ -56,7 +61,49 @@ export default function GerenciarProvedores() {
       timeoutMs: p.timeoutMs ? String(p.timeoutMs) : '',
       isActive: p.isActive !== false,
     });
+    setExampleInput('');
     setShowModal(true);
+  };
+
+  const handleApplyExample = (raw?: string) => {
+    const text = (raw ?? exampleInput).trim();
+    if (!text) {
+      toast.error('Cole uma URL ou comando cURL de exemplo primeiro.');
+      return;
+    }
+    try {
+      const parsed = parseApiExample(text);
+      setForm((f) => {
+        let autoName = f.name;
+        let autoSlug = f.slug;
+        if (!f.id && !autoName) {
+          try {
+            const host = new URL(parsed.baseUrl).hostname.replace(/^api\./i, '');
+            const label = host.split('.')[0] || '';
+            if (label) {
+              autoName = label.charAt(0).toUpperCase() + label.slice(1);
+              autoSlug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            }
+          } catch {
+            // ignore
+          }
+        }
+        return {
+          ...f,
+          name: autoName,
+          slug: autoSlug,
+          type: 'REST_API',
+          baseUrl: parsed.baseUrl,
+          httpMethod: parsed.httpMethod,
+          authType: parsed.authType,
+          authKeyName: parsed.authKeyName || f.authKeyName,
+          authSecret: parsed.authSecret || f.authSecret,
+        };
+      });
+      toast.success(`Campos preenchidos automaticamente: ${parsed.detectedSummary.join(' · ')}`);
+    } catch (err: any) {
+      toast.error(err?.message || 'Não foi possível interpretar este exemplo.');
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -114,17 +161,27 @@ export default function GerenciarProvedores() {
             Provedores & APIs Externas
           </h1>
           <p className="text-slate-500 text-xs mt-1">
-            Cadastre suas APIs externas ou bases internas. Credenciais são criptografadas com AES-256-GCM e nunca exibidas aos clientes.
+            Cadastre suas APIs externas ou bases internas colando uma URL/cURL de exemplo. Credenciais são criptografadas com AES-256-GCM e nunca exibidas aos clientes.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold shadow-xs"
-        >
-          <Plus className="w-4 h-4" />
-          Adicionar Provedor
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowGuide(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-anavel-blue/30 bg-anavel-blueSoft text-anavel-blue text-xs font-bold hover:bg-blue-100/70"
+          >
+            <BookOpen className="w-4 h-4" />
+            Ver Guia (FetchBrasil / InfoSinistros)
+          </button>
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold shadow-xs"
+          >
+            <Plus className="w-4 h-4" />
+            Adicionar Provedor
+          </button>
+        </div>
       </div>
 
       {/* Tabela de Provedores */}
@@ -199,17 +256,57 @@ export default function GerenciarProvedores() {
         </div>
       </div>
 
-      {/* Modal Adicionar / Editar Provedor (campos vazios na criação) */}
+      {/* Modal Adicionar / Editar Provedor (campos vazios na criação + Assistente URL/cURL) */}
       {showModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-anavel-blueDark">
+          <div className="bg-white rounded-3xl border border-slate-200 max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-base font-extrabold text-anavel-blueDark">
                 {form.id ? 'Editar Provedor' : 'Adicionar Provedor'}
               </h2>
-              <button type="button" onClick={() => setShowModal(false)} aria-label="Fechar">
-                <X className="w-4 h-4 text-slate-400" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowGuide(true)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-anavel-blueSoft text-anavel-blue text-[11px] font-bold hover:bg-blue-100"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Ver Guia
+                </button>
+                <button type="button" onClick={() => setShowModal(false)} aria-label="Fechar">
+                  <X className="w-4 h-4 text-slate-400" />
+                </button>
+              </div>
+            </div>
+
+            {/* Assistente Sem Código: Colar URL ou cURL */}
+            <div className="p-4 rounded-2xl bg-anavel-blueSoft/60 border border-blue-200 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-anavel-blueDark flex items-center gap-1.5">
+                  <Sparkles className="w-4 h-4 text-anavel-blue" />
+                  Não sabe configurar GET/POST? Cole aqui uma URL ou cURL de exemplo
+                </p>
+              </div>
+              <textarea
+                rows={2}
+                value={exampleInput}
+                onChange={(e) => setExampleInput(e.target.value)}
+                placeholder="Cole aqui a URL completa ou o comando cURL da documentação da API..."
+                className="w-full px-3 py-2 rounded-xl border border-blue-200 bg-white text-xs font-mono focus:border-anavel-blue outline-none"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-600">
+                  O sistema detecta método (GET/POST), URL base, tipo de autenticação e token sozinho.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleApplyExample()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-[11px] font-bold shrink-0"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Preencher Automaticamente
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -360,6 +457,20 @@ export default function GerenciarProvedores() {
           </div>
         </div>
       )}
+
+      {/* Modal Guia FetchBrasil / InfoSinistros / REST */}
+      <ApiIntegrationGuideModal
+        open={showGuide}
+        onClose={() => setShowGuide(false)}
+        onApplyExample={(example) => {
+          setExampleInput(example);
+          if (!showModal) {
+            setForm(EMPTY_FORM);
+            setShowModal(true);
+          }
+          handleApplyExample(example);
+        }}
+      />
     </div>
   );
 }

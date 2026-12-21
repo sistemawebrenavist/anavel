@@ -7,7 +7,6 @@ import Home from './pages/Home';
 import Login from './pages/Login';
 import Registro from './pages/Registro';
 import NotFound from './pages/NotFound';
-import LoginAdmin from './pages/admin/LoginAdmin';
 import DashboardCliente from './pages/assinante/DashboardCliente';
 import CatalogoProdutos from './pages/assinante/CatalogoProdutos';
 import HubConsulta from './pages/assinante/HubConsulta';
@@ -41,7 +40,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
     );
   }
   if (!user) {
-    return <Navigate to={window.location.pathname.startsWith('/admin') ? '/admin/login' : '/login'} replace />;
+    return <Navigate to="/login" replace />;
   }
   return <>{children}</>;
 };
@@ -49,7 +48,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 const SuperAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (!user) return <Navigate to="/admin/login" replace />;
+  if (!user) return <Navigate to="/login" replace />;
   if (!user.isSuperAdmin) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };
@@ -61,7 +60,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<Registro />} />
-        <Route path="/admin/login" element={<LoginAdmin />} />
+        <Route path="/admin/login" element={<Navigate to="/login" replace />} />
         <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
         <Route

@@ -25,9 +25,9 @@ export default function Login() {
     }
     setSubmitting(true);
     try {
-      await login(email.trim(), password, 'ASSOCIADO');
+      const loggedUser = await login(email.trim(), password);
       toast.success('Acesso liberado.');
-      navigate('/dashboard', { replace: true });
+      navigate(loggedUser.isSuperAdmin ? '/admin/dashboard' : '/dashboard', { replace: true });
     } catch (err: any) {
       toast.error(err?.response?.data?.message || err?.message || 'Não foi possível autenticar.');
     } finally {

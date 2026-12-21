@@ -33,7 +33,7 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string, portal?: 'ADMIN' | 'ASSOCIADO') => Promise<void>;
+  login: (email: string, password: string, portal?: 'ADMIN' | 'ASSOCIADO') => Promise<AuthUser>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -41,7 +41,9 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   user: null,
   loading: true,
-  login: async () => {},
+  login: async () => {
+    throw new Error('AuthProvider não inicializado.');
+  },
   logout: () => {},
   refreshUser: async () => {},
 });
@@ -85,23 +87,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string, portal: 'ADMIN' | 'ASSOCIADO' = 'ASSOCIADO') => {
-    const { data } = await api.post('/api/auth/login', { email, password, portal });
+  const login = async (email: string, password: string, portal?: 'ADMIN' | 'ASSOCIADO'): Promise<AuthUser> => {
+    const { data } = await api.post('/api/auth/login', {
+      email,
+      password,
+      ...(portal ? { portal } : {}),
+    });
     if (!data?.success || !data.token) {
       throw new Error(data?.message || 'Não foi possível entrar.');
     }
     const normalized = normalizeUser(data.user);
+    if (!normalized) {
+      throw new Error('Dados do usuário inválidos.');
+    }
     localStorage.setItem('anavel_token', data.token);
     localStorage.setItem('anavel_user', JSON.stringify(normalized));
     setUser(normalized);
+    return normalized;
   };
 
   const logout = () => {
-    const wasAdmin = !!user?.isSuperAdmin;
     localStorage.removeItem('anavel_token');
     localStorage.removeItem('anavel_user');
     setUser(null);
-    window.location.href = wasAdmin ? '/admin/login' : '/login';
+    window.location.href = '/login';
   };
 
   return (

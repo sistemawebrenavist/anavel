@@ -245,6 +245,7 @@ export class IntegrationExecutorService {
 
     const extracted = params.responseDataPath ? getByPath(res.data, params.responseDataPath) : res.data;
     const sanitizedPreview = sanitizeWhitelabel(extracted, { stripNulls: false });
+    const rawPreview = sanitizeWhitelabel(res.data, { stripNulls: false });
     const detectedFields = extractDetectedFields(sanitizedPreview);
 
     return {
@@ -253,6 +254,7 @@ export class IntegrationExecutorService {
       success: res.status >= 200 && res.status < 300 && !isPayloadFailure(res.data, params.successCheckPath, true),
       detectedFields,
       samplePreview: sanitizedPreview,
+      rawPreview,
     };
   }
 }

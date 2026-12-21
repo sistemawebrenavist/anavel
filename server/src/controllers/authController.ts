@@ -36,17 +36,12 @@ export const login = async (req: Request, res: Response) => {
     return res.status(401).json({ success: false, message: 'Credenciais inválidas.' });
   }
 
-  // Separação estrita entre Portal do Super Admin e Portal do Associado
+  // Se uma chamada explícita exigir portal ADMIN, bloqueia contas não-SuperAdmin.
+  // No login padrão (/login), tanto Associados quanto SuperAdmin autenticam normalmente.
   if (portal === 'ADMIN' && !user.isSuperAdmin) {
     return res.status(403).json({
       success: false,
-      message: 'Acesso restrito a administradores. Associados devem entrar em /login.',
-    });
-  }
-  if (portal === 'ASSOCIADO' && user.isSuperAdmin) {
-    return res.status(403).json({
-      success: false,
-      message: 'Esta conta pertence ao painel Super Admin. Utilize o acesso administrativo em /admin/login.',
+      message: 'Acesso restrito a administradores.',
     });
   }
 
