@@ -28,6 +28,7 @@ import {
   listCompanies,
   updateCompany,
 } from '../controllers/adminManagementController';
+import { listAdminSettings, upsertAdminSettings } from '../controllers/settingsController';
 
 const router = Router();
 router.use(authMiddleware, superAdminMiddleware);
@@ -68,5 +69,9 @@ router.post('/companies/:id/credits', adjustCompanyCredits);
 
 // Auditoria de Logs API B2B
 router.get('/logs', listApiLogsAdmin);
+
+// Configurações da Plataforma (PlatformSetting)
+router.get('/settings', listAdminSettings);
+router.put('/settings', upsertAdminSettings);
 
 export default router;

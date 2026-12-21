@@ -40,13 +40,13 @@ export const RULE_SCHEMAS: RuleSchemaDefinition[] = [
     ruleKey: 'SHARED_DATABASE_CACHE',
     label: 'Banco de Dados Compartilhado (Reuso)',
     category: 'consultas',
-    description: 'Controla consulta ao acervo compartilhado ANAVEL, validade, isenção de tarifa e fallback opcional na base InfoSinistros.',
+    description: 'Controla consulta ao acervo compartilhado ANAVEL, validade, isenção de tarifa e fallback opcional em base externa.',
     fields: [
       { key: 'ttlDays', label: 'Validade no acervo (dias, 0 = permanente)', type: 'number', placeholder: '0' },
       { key: 'waiveChargeOnReuse', label: 'Isentar cobrança quando já existir no acervo', type: 'boolean' },
       { key: 'showOriginBanner', label: 'Exibir banner com Cidade/UF e data da consulta original', type: 'boolean' },
       { key: 'matchPlateVariations', label: 'Cruzar variações de placa (Mercosul ↔ Antiga)', type: 'boolean' },
-      { key: 'fallbackToInfosinistros', label: 'Consultar base InfoSinistros como fallback interno', type: 'boolean' },
+      { key: 'fallbackToExternalDb', label: 'Consultar base externa secundária como fallback interno', type: 'boolean' },
     ],
   },
   {
@@ -87,7 +87,7 @@ export const RULE_SCHEMAS: RuleSchemaDefinition[] = [
     category: 'dados',
     description: 'Remove termos, chaves técnicas e domínios de fornecedores terceiros dos retornos.',
     fields: [
-      { key: 'blockedTerms', label: 'Termos/domínios adicionais a ocultar', type: 'string_array', placeholder: 'fetchbrasil, wdapi' },
+      { key: 'blockedTerms', label: 'Termos/domínios adicionais a ocultar', type: 'string_array', placeholder: 'dominio1.com, termo2' },
       { key: 'blockedKeys', label: 'Chaves JSON técnicas a remover', type: 'string_array', placeholder: 'api_central, fornecedor, token' },
     ],
   },
@@ -119,7 +119,8 @@ export const RULE_SCHEMAS: RuleSchemaDefinition[] = [
     category: 'financeiro',
     description: 'Regras de recarga mínima Pix, bloqueio por fatura vencida e modalidades.',
     fields: [
-      { key: 'minCreditPurchase', label: 'Valor mínimo de recarga Pix (R$)', type: 'number', placeholder: '50' },
+      { key: 'minCreditPurchase', label: 'Valor mínimo de recarga Pix (R$)', type: 'number', placeholder: 'Valor mínimo' },
+      { key: 'presetAmounts', label: 'Atalhos sugeridos de recarga (R$, separados por vírgula)', type: 'string_array', placeholder: 'Ex: 50, 100, 250' },
       { key: 'blockOnOverdueInvoice', label: 'Bloquear consultas quando houver fatura OVERDUE', type: 'boolean' },
       { key: 'allowPostPaid', label: 'Permitir modalidade pós-paga', type: 'boolean' },
     ],
@@ -141,9 +142,10 @@ export const RULE_SCHEMAS: RuleSchemaDefinition[] = [
     category: 'financeiro',
     description: 'Define comportamento de contas Trial (ex: 3 dias apenas base interna) e avisos de vencimento.',
     fields: [
-      { key: 'trialDays', label: 'Duração padrão do Trial (dias)', type: 'number', placeholder: '3' },
+      { key: 'trialDays', label: 'Duração do Trial (dias)', type: 'number', placeholder: 'Dias' },
       { key: 'trialOfflineOnly', label: 'Restringir Trial apenas a consultas de Base Interna (Offline)', type: 'boolean' },
-      { key: 'warnBeforeExpiryDays', label: 'Avisar quantos dias antes de expirar', type: 'number', placeholder: '2' },
+      { key: 'autoApproveCnaePrefixes', label: 'Prefixos CNAE com aprovação automática no cadastro', type: 'string_array', placeholder: 'Ex: 45111, 45129' },
+      { key: 'warnBeforeExpiryDays', label: 'Avisar quantos dias antes de expirar', type: 'number', placeholder: 'Dias' },
     ],
   },
   {
@@ -182,7 +184,7 @@ export const RULE_SCHEMAS: RuleSchemaDefinition[] = [
     category: 'operacao',
     description: 'Habilita replicação assíncrona de consultas veiculares para base externa configurada.',
     fields: [
-      { key: 'syncToInfosinistros', label: 'Sincronizar consultas concluídas com InfoSinistros', type: 'boolean' },
+      { key: 'syncToExternalDb', label: 'Sincronizar consultas concluídas com base externa configurada', type: 'boolean' },
     ],
   },
 ];

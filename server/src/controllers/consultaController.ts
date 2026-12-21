@@ -161,7 +161,9 @@ async function executeUnifiedQuery(params: {
       inputType: product.inputType,
       ttlDays: Number(sharedRule.config?.ttlDays || 0),
       matchPlateVariations: sharedRule.config?.matchPlateVariations !== false,
-      fallbackToInfosinistros: Boolean(sharedRule.config?.fallbackToInfosinistros),
+      fallbackToInfosinistros: Boolean(
+        sharedRule.config?.fallbackToExternalDb || sharedRule.config?.fallbackToInfosinistros
+      ),
     });
 
     if (sharedHit.found) {

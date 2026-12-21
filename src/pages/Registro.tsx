@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../services/api';
+import { usePublicConfig } from '../hooks/usePublicConfig';
 
 function formatCNPJ(value: string): string {
   const n = value.replace(/\D/g, '').slice(0, 14);
@@ -52,6 +53,8 @@ function validarDigitosCNPJ(cnpj: string): boolean {
 
 export default function Registro() {
   const navigate = useNavigate();
+  const publicCfg = usePublicConfig();
+  const trialDays = Number(publicCfg.trial_days || 0);
   const [loadingCNPJ, setLoadingCNPJ] = useState(false);
   const [loadingSubmit, setLoadingSubmit] = useState(false);
   const [cnpjValidated, setCnpjValidated] = useState(false);
@@ -182,7 +185,16 @@ export default function Registro() {
           <div className="bg-anavel-greenSoft border border-green-200 rounded-2xl p-4 mb-6 text-left">
             <p className="text-xs font-bold text-anavel-green uppercase mb-2">Benefícios Liberados</p>
             <ul className="text-xs text-slate-700 space-y-1.5">
-              <li>• <strong>3 dias</strong> de teste grátis na base interna compartilhada</li>
+              <li>
+                •{' '}
+                {trialDays > 0 ? (
+                  <>
+                    <strong>{trialDays} dias</strong> de teste grátis na base interna compartilhada
+                  </>
+                ) : (
+                  'Acesso liberado à base interna compartilhada'
+                )}
+              </li>
               <li>• Acesso ao Portal do Associado ANAVEL</li>
               <li>• Consultas a preço de custo para associados</li>
             </ul>
@@ -263,7 +275,9 @@ export default function Registro() {
               <div>
                 <h3 className="text-xs font-extrabold text-white">Banco de Dados Compartilhado</h3>
                 <p className="text-[11px] text-blue-100 leading-snug mt-0.5">
-                  Teste grátis durante 3 dias na base interna compartilhada entre associados.
+                  {trialDays > 0
+                    ? `Teste grátis durante ${trialDays} dias na base interna compartilhada entre associados.`
+                    : 'Acesso à base interna compartilhada entre associados ANAVEL.'}
                 </p>
               </div>
             </div>
@@ -294,7 +308,8 @@ export default function Registro() {
           </div>
 
           <div className="relative z-10 mt-6 pt-3 border-t border-white/10 text-[10px] text-blue-200/80 text-center">
-            © {new Date().getFullYear()} ANAVEL · Godway Tecnologia LTDA
+            © {new Date().getFullYear()} ANAVEL
+            {publicCfg.company_legal_name ? ` · ${publicCfg.company_legal_name}` : ''}
           </div>
         </div>
 
@@ -498,7 +513,9 @@ export default function Registro() {
                 {loadingSubmit
                   ? 'Processando...'
                   : isEligible
-                  ? 'Criar Conta Grátis (3 dias)'
+                  ? trialDays > 0
+                    ? `Criar Conta Grátis (${trialDays} dias)`
+                    : 'Criar Conta Grátis'
                   : 'Enviar Solicitação para Análise'}
               </span>
               <ArrowRight className="w-4 h-4" />

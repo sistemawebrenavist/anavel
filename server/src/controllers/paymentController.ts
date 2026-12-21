@@ -19,13 +19,21 @@ export const getSubscriptionSummary = async (req: AuthenticatedRequest, res: Res
 
   if (!company) return res.status(404).json({ success: false, message: 'Empresa não encontrada.' });
 
-  const minCreditPurchase = billingRule.isEnabled && billingRule.config?.minCreditPurchase
-    ? Number(billingRule.config.minCreditPurchase)
-    : 50;
+  const minCreditPurchase =
+    billingRule.isEnabled && Number(billingRule.config?.minCreditPurchase) > 0
+      ? Number(billingRule.config.minCreditPurchase)
+      : null;
+
+  const presetAmounts: number[] = Array.isArray(billingRule.config?.presetAmounts)
+    ? billingRule.config.presetAmounts
+        .map((v: any) => Number(String(v).replace(',', '.')))
+        .filter((n: number) => !isNaN(n) && n > 0)
+    : [];
 
   return res.json({
     success: true,
     minCreditPurchase,
+    presetAmounts,
     company: {
       accountType: company.accountType,
       creditsBalance: Number(company.creditsBalance),
@@ -46,14 +54,15 @@ export const createRechargeCheckout = async (req: AuthenticatedRequest, res: Res
   const invoiceId = req.body?.invoiceId ? String(req.body.invoiceId) : null;
 
   const billingRule = await ruleEngine.resolve('BILLING_POLICY', { companyId });
-  const minAmount = billingRule.isEnabled && billingRule.config?.minCreditPurchase
-    ? Number(billingRule.config.minCreditPurchase)
-    : 50;
+  const minAmount =
+    billingRule.isEnabled && Number(billingRule.config?.minCreditPurchase) > 0
+      ? Number(billingRule.config.minCreditPurchase)
+      : 1;
 
   if (!invoiceId && (isNaN(amount) || amount < minAmount)) {
     return res.status(400).json({
       success: false,
-      message: `O valor mínimo para recarga é R$ ${minAmount.toFixed(2)}.`,
+      message: `Informe um valor válido (mínimo R$ ${minAmount.toFixed(2)}).`,
     });
   }
 

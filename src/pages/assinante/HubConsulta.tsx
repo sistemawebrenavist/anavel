@@ -27,8 +27,6 @@ export default function HubConsulta() {
         );
         if (found) {
           setSelectedSlug(found.slug);
-        } else if (data.products.length > 0) {
-          setSelectedSlug(data.products[0].slug);
         }
       }
     });
@@ -105,7 +103,11 @@ export default function HubConsulta() {
               onChange={(e) => handleSelectProduct(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:border-anavel-blue outline-none"
             >
-              {products.length === 0 && <option value="">Nenhum produto disponível</option>}
+              {products.length === 0 ? (
+                <option value="">Nenhum produto disponível</option>
+              ) : (
+                <option value="">Selecione um produto...</option>
+              )}
               {products.map((p) => (
                 <option key={p.id} value={p.slug}>
                   [{p.code}] {p.name} — {formatCurrency(p.price)}

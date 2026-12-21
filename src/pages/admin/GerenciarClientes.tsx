@@ -29,10 +29,10 @@ export default function GerenciarClientes() {
     telefone: '',
     cidade: '',
     estado: '',
-    accountType: 'PRE_PAID',
-    creditsBalance: '0',
-    creditLimit: '0',
-    billingDueDate: '10',
+    accountType: '',
+    creditsBalance: '',
+    creditLimit: '',
+    billingDueDate: '',
     adminPassword: '',
   });
 
@@ -46,7 +46,7 @@ export default function GerenciarClientes() {
   // Modal Ajuste de Crédito
   const [creditTarget, setCreditTarget] = useState<any | null>(null);
   const [creditAmount, setCreditAmount] = useState('');
-  const [creditDesc, setCreditDesc] = useState('Ajuste manual administrativo');
+  const [creditDesc, setCreditDesc] = useState('');
 
   const load = () => {
     setLoading(true);
@@ -326,9 +326,10 @@ export default function GerenciarClientes() {
               <input type="text" placeholder="Cidade (ex: Joinville)" value={form.cidade} onChange={(e) => setForm((f) => ({ ...f, cidade: e.target.value }))} className="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
               <input type="text" maxLength={2} placeholder="UF (ex: SC)" value={form.estado} onChange={(e) => setForm((f) => ({ ...f, estado: e.target.value.toUpperCase() }))} className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase" />
               <select value={form.accountType} onChange={(e) => setForm((f) => ({ ...f, accountType: e.target.value }))} className="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                <option value="">Modalidade (opcional)...</option>
                 <option value="PRE_PAID">Pré-pago</option>
                 <option value="POST_PAID">Pós-pago</option>
-                <option value="TRIAL">Trial (3 dias)</option>
+                <option value="TRIAL">Trial</option>
               </select>
               <input type="number" step="0.01" placeholder="Saldo inicial (R$)" value={form.creditsBalance} onChange={(e) => setForm((f) => ({ ...f, creditsBalance: e.target.value }))} className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
               <input type="password" minLength={8} placeholder="Senha inicial do usuário (mín. 8)" value={form.adminPassword} onChange={(e) => setForm((f) => ({ ...f, adminPassword: e.target.value }))} className="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-300 text-xs" required />

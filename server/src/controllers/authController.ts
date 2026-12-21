@@ -5,6 +5,7 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/database';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
 import { isValidCnpj } from '../utils/validators';
+import { ruleEngine } from '../services/ruleEngine.service';
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -167,20 +168,11 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
   return res.json({ success: true, message: 'Dados atualizados com sucesso.' });
 };
 
-const AUTOMOTIVE_CNAE_PREFIXES = [
-  '45111', // Comércio de automóveis novos/usados/caminhões
-  '45129', // Representantes/intermediação de veículos
-  '45412', // Comércio de motocicletas
-  '77110', // Locação de automóveis
-  '71201', // Vistoria / ECV
-  '651',   // Seguradoras
-  '66223', // Corretoras de seguros
-];
-
-function isAutomotiveCnae(codes: string[]): boolean {
+function matchesCnaePrefixes(codes: string[], prefixes: string[]): boolean {
+  if (!prefixes || prefixes.length === 0) return false;
   return codes.some((raw) => {
     const clean = String(raw || '').replace(/\D/g, '');
-    return AUTOMOTIVE_CNAE_PREFIXES.some((prefix) => clean.startsWith(prefix));
+    return prefixes.some((prefix) => clean.startsWith(String(prefix).replace(/\D/g, '')));
   });
 }
 
@@ -240,7 +232,14 @@ export const lookupCnpjPublic = async (req: Request, res: Response) => {
     ? data.cnaes_secundarios.map((a: any) => String(a.codigo || ''))
     : [];
 
-  const elegivelAutoAprovacao = isAutomotiveCnae([primaryCnaeCode, ...secondaryCodes]);
+  const lifecycleRule = await ruleEngine.resolve('SUBSCRIPTION_LIFECYCLE');
+  const configuredPrefixes: string[] = Array.isArray(lifecycleRule.config?.autoApproveCnaePrefixes)
+    ? lifecycleRule.config.autoApproveCnaePrefixes
+    : [];
+  const elegivelAutoAprovacao =
+    configuredPrefixes.length > 0
+      ? matchesCnaePrefixes([primaryCnaeCode, ...secondaryCodes], configuredPrefixes)
+      : false;
   const cidade = String(data.municipio || '').trim();
   const estado = String(data.uf || '').trim().toUpperCase().slice(0, 2);
   const telefone = String(data.telefone || data.ddd_telefone_1 || '').trim();
@@ -306,9 +305,15 @@ export const registerTrial = async (req: Request, res: Response) => {
     return res.status(409).json({ success: false, message: 'Já existe uma empresa cadastrada com este CNPJ.' });
   }
 
+  const lifecycleRule = await ruleEngine.resolve('SUBSCRIPTION_LIFECYCLE');
+  const trialDays =
+    lifecycleRule.isEnabled && Number(lifecycleRule.config?.trialDays) > 0
+      ? Number(lifecycleRule.config.trialDays)
+      : 3;
+
   const rawPass = autoApproved ? String(password) : `ANV_PENDING_${Date.now()}_${Math.random()}`;
   const passwordHash = await bcrypt.hash(rawPass, 10);
-  const trialExpiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+  const trialExpiresAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
 
   const company = await prisma.company.create({
     data: {

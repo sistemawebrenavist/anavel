@@ -6,7 +6,7 @@ import { formatCurrency, formatDateTime } from '../../utils/masks';
 
 export default function MinhaAssinatura() {
   const [summary, setSummary] = useState<any>(null);
-  const [amount, setAmount] = useState('100');
+  const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
 
@@ -25,11 +25,14 @@ export default function MinhaAssinatura() {
   }, []);
 
   const handleCheckout = async (invoiceId?: string) => {
+    if (!invoiceId && (!amount || Number(amount) <= 0)) {
+      toast.error('Informe o valor da recarga.');
+      return;
+    }
     setCreating(true);
     try {
       const { data } = await api.post('/api/payment/checkout', {
-        amount: Number(amount),
-        ...(invoiceId ? { invoiceId } : {}),
+        ...(invoiceId ? { invoiceId } : { amount: Number(amount) }),
       });
       if (data?.checkoutUrl) {
         window.open(data.checkoutUrl, '_blank', 'noopener,noreferrer');
@@ -47,20 +50,25 @@ export default function MinhaAssinatura() {
     return <div className="p-10 text-center text-sm text-slate-500">Carregando dados financeiros...</div>;
   }
 
+  const presetAmounts: number[] = Array.isArray(summary?.presetAmounts)
+    ? summary.presetAmounts.filter((n: any) => Number(n) > 0)
+    : [];
+  const minCreditPurchase = Number(summary?.minCreditPurchase || 0);
+
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-6 max-w-7xl mx-auto">
+      <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-xs">
         <h1 className="text-2xl font-extrabold text-anavel-blueDark tracking-tight">
           Minha Assinatura & Créditos
         </h1>
         <p className="text-sm text-slate-600 mt-0.5">
-          Recargas via Pix ou cartão (InfinityPay), faturas pós-pagas e extrato financeiro.
+          Recargas via Pix ou cartão, faturas pós-pagas e extrato financeiro.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Card de Saldo */}
-        <div className="bg-white border border-anavel-border rounded-2xl p-6">
+        <div className="bg-white border border-anavel-border rounded-3xl p-6 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Saldo Atual</span>
             <Wallet className="w-4 h-4 text-anavel-green" />
@@ -82,18 +90,26 @@ export default function MinhaAssinatura() {
           </p>
         </div>
 
-        {/* Recarga Pix InfinityPay */}
-        <div className="lg:col-span-2 bg-white border border-anavel-border rounded-2xl p-6">
+        {/* Recarga Pix / Cartão */}
+        <div className="lg:col-span-2 bg-white border border-anavel-border rounded-3xl p-6 shadow-xs">
           <div className="flex items-center gap-2 mb-3">
             <CreditCard className="w-4 h-4 text-anavel-green" />
             <h2 className="text-sm font-bold text-anavel-blueDark">Recarregar Créditos via Pix / Cartão</h2>
           </div>
           <p className="text-xs text-slate-600 mb-4">
-            Valor mínimo de recarga: <strong className="font-mono">{formatCurrency(summary?.minCreditPurchase || 50)}</strong>. O crédito entra automaticamente após confirmação.
+            {minCreditPurchase > 0 ? (
+              <>
+                Valor mínimo de recarga:{' '}
+                <strong className="font-mono">{formatCurrency(minCreditPurchase)}</strong>. O crédito entra
+                automaticamente após confirmação.
+              </>
+            ) : (
+              'Informe o valor desejado para gerar o link de pagamento. O crédito entra automaticamente após confirmação.'
+            )}
           </p>
 
           <div className="flex flex-wrap items-center gap-3">
-            {[50, 100, 250, 500].map((preset) => (
+            {presetAmounts.map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -109,15 +125,16 @@ export default function MinhaAssinatura() {
             ))}
             <input
               type="number"
-              min={summary?.minCreditPurchase || 50}
-              step="10"
+              min={minCreditPurchase > 0 ? minCreditPurchase : 1}
+              step="any"
               value={amount}
               onChange={(e) => setAmount(e.target.value)}
-              className="w-32 px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:border-anavel-blue outline-none"
+              placeholder="Valor (R$)"
+              className="w-36 px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:border-anavel-blue outline-none"
             />
             <button
               type="button"
-              disabled={creating}
+              disabled={creating || !amount}
               onClick={() => handleCheckout()}
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold transition-colors disabled:opacity-50"
             >
@@ -130,7 +147,7 @@ export default function MinhaAssinatura() {
 
       {/* Faturas Pós-pagas (se houver) */}
       {summary?.invoices?.length > 0 && (
-        <div className="bg-white border border-anavel-border rounded-2xl overflow-hidden">
+        <div className="bg-white border border-anavel-border rounded-3xl overflow-hidden shadow-xs">
           <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
             <Receipt className="w-4 h-4 text-anavel-blue" />
             <h2 className="text-sm font-bold text-anavel-blueDark">Faturas Pós-pagas</h2>
@@ -173,7 +190,7 @@ export default function MinhaAssinatura() {
       )}
 
       {/* Extrato de Movimentações */}
-      <div className="bg-white border border-anavel-border rounded-2xl overflow-hidden">
+      <div className="bg-white border border-anavel-border rounded-3xl overflow-hidden shadow-xs">
         <div className="px-5 py-4 border-b border-slate-100">
           <h2 className="text-sm font-bold text-anavel-blueDark">Extrato de Movimentações</h2>
         </div>

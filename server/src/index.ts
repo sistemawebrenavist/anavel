@@ -15,6 +15,7 @@ import paymentRoutes from './routes/paymentRoutes';
 import webhookRoutes from './routes/webhookRoutes';
 import apiKeyRoutes from './routes/apiKeyRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import { getPublicConfig } from './controllers/settingsController';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3004);
@@ -57,6 +58,7 @@ app.get('/health', (_req, res) => {
 });
 
 // Rotas do Portal Web
+app.get('/api/public/config', getPublicConfig);
 app.use('/api/auth', authRoutes);
 app.use('/api/consultas', consultasRoutes);
 app.use('/api/laudos', consultasRoutes);

@@ -121,7 +121,7 @@ export class BillingService {
 
     // Limite mensal de requisições + alertas de cota 80%/100%
     if (company.monthlyRequestLimit > 0) {
-      const { cycleStart, cycleEnd } = getBillingCycleDates(company.billingDueDate);
+      const { cycleStart, cycleEnd } = getBillingCycleDates(company.billingDueDate ?? 10);
       const count = await prisma.query.count({
         where: {
           companyId: company.id,
@@ -186,7 +186,7 @@ export class BillingService {
 
     // Pós-pago: verifica limite financeiro no ciclo
     if (company.accountType === 'POST_PAID' && Number(company.creditLimit) > 0) {
-      const { cycleStart, cycleEnd } = getBillingCycleDates(company.billingDueDate);
+      const { cycleStart, cycleEnd } = getBillingCycleDates(company.billingDueDate ?? 10);
       const agg = await prisma.query.aggregate({
         where: {
           companyId: company.id,
@@ -245,7 +245,7 @@ export class BillingService {
     }
 
     if (company.accountType === 'POST_PAID') {
-      const { cycleStart, cycleEnd, dueDate } = getBillingCycleDates(company.billingDueDate);
+      const { cycleStart, cycleEnd, dueDate } = getBillingCycleDates(company.billingDueDate ?? 10);
       const openInvoice = await prisma.invoice.findFirst({
         where: {
           companyId: company.id,

@@ -32,8 +32,8 @@ const EMPTY_INTEGRATION: IntegrationDraft = {
   priority: 1,
   role: 'PRIMARY',
   endpointPath: '',
-  queryParamName: 'query',
-  extraParamsText: '{}',
+  queryParamName: '',
+  extraParamsText: '',
   unitCost: 0,
   successCheckPath: '',
   responseDataPath: '',
@@ -59,16 +59,16 @@ export default function GerenciarProdutos() {
   const [selectedFields, setSelectedFields] = useState<SelectedFieldDraft[]>([]);
   const [hideNulls, setHideNulls] = useState(true);
 
-  // Etapa 2: Identidade & Preço
+  // Etapa 2: Identidade & Preço (inicia vazio, sem valores hardcoded)
   const [code, setCode] = useState('');
   const [slug, setSlug] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  const [inputType, setInputType] = useState('PLACA');
-  const [executionMode, setExecutionMode] = useState('HYBRID');
-  const [salePrice, setSalePrice] = useState('0');
-  const [sharedReusePrice, setSharedReusePrice] = useState('0');
+  const [inputType, setInputType] = useState('');
+  const [executionMode, setExecutionMode] = useState('');
+  const [salePrice, setSalePrice] = useState('');
+  const [sharedReusePrice, setSharedReusePrice] = useState('');
   const [featuresText, setFeaturesText] = useState('');
   const [isActive, setIsActive] = useState(true);
 
@@ -94,7 +94,7 @@ export default function GerenciarProdutos() {
   const resetWizard = () => {
     setEditingId(null);
     setStep(1);
-    setIntegrations([{ ...EMPTY_INTEGRATION, providerId: providers[0]?.id || '' }]);
+    setIntegrations([{ ...EMPTY_INTEGRATION }]);
     setDetectedFields([]);
     setSelectedFields([]);
     setHideNulls(true);
@@ -103,10 +103,10 @@ export default function GerenciarProdutos() {
     setName('');
     setDescription('');
     setCategoryId('');
-    setInputType('PLACA');
-    setExecutionMode('HYBRID');
-    setSalePrice('0');
-    setSharedReusePrice('0');
+    setInputType('');
+    setExecutionMode('');
+    setSalePrice('');
+    setSharedReusePrice('');
     setFeaturesText('');
     setIsActive(true);
     setTestQuery('');
@@ -688,6 +688,7 @@ export default function GerenciarProdutos() {
                     onChange={(e) => setInputType(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
                   >
+                    <option value="">Selecione...</option>
                     <option value="PLACA">Placa</option>
                     <option value="CPF">CPF</option>
                     <option value="CNPJ">CNPJ</option>
@@ -709,6 +710,7 @@ export default function GerenciarProdutos() {
                     onChange={(e) => setExecutionMode(e.target.value)}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
                   >
+                    <option value="">Selecione...</option>
                     <option value="HYBRID">Híbrido (Banco Compartilhado + Online)</option>
                     <option value="ONLINE">Somente Online (Tempo Real)</option>
                     <option value="OFFLINE_INTERNAL">Somente Base Interna (Offline)</option>

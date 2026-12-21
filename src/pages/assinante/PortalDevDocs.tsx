@@ -21,11 +21,26 @@ export default function PortalDevDocs() {
   const current = products.find((p) => p.slug === selectedSlug);
   const endpoint = `${apiBase}/v1/consulta/${current?.slug || 'SLUG_DO_PRODUTO'}`;
 
+  const queryPlaceholder =
+    current?.inputType === 'PLACA'
+      ? '<PLACA>'
+      : current?.inputType === 'CHASSI'
+      ? '<CHASSI>'
+      : current?.inputType === 'CPF'
+      ? '<CPF>'
+      : current?.inputType === 'CNPJ'
+      ? '<CNPJ>'
+      : current?.inputType === 'CPF_CNPJ'
+      ? '<CPF_OU_CNPJ>'
+      : current?.inputType === 'RENAVAM'
+      ? '<RENAVAM>'
+      : '<PARAMETRO>';
+
   const curlSnippet = `curl -X POST "${endpoint}" \\
   -H "Content-Type: application/json" \\
   -H "x-api-key: SUA_CHAVE_ANAVEL" \\
   -d '{
-    "query": "ABC1D23",
+    "query": "${queryPlaceholder}",
     "mode": "AUTO"
   }'`;
 

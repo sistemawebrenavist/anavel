@@ -48,9 +48,7 @@ enum QueryStatus {
 }
 
 enum ProviderType {
-  FETCHBRASIL
-  INFOSINISTROS
-  REST_CUSTOM
+  REST_API
   INTERNAL_DB
 }
 
@@ -112,11 +110,11 @@ model Company {
   estado              String?
   cep                 String?
 
-  // Modalidade de Cobrança (Pré-pago, Pós-pago ou Trial)
-  accountType         AccountType         @default(PRE_PAID)
+  // Modalidade de Cobrança (opcional — definida explicitamente pelo Admin)
+  accountType         AccountType?
   creditsBalance      Decimal             @default(0) @db.Decimal(10, 2)
   creditLimit         Decimal             @default(0) @db.Decimal(10, 2)
-  billingDueDate      Int                 @default(10)
+  billingDueDate      Int?
   trialExpiresAt      DateTime?
   isUnlimited         Boolean             @default(false)
 
@@ -245,15 +243,15 @@ model IntegrationProvider {
   id                  String               @id @default(uuid())
   name                String
   slug                String               @unique
-  type                ProviderType         @default(REST_CUSTOM)
+  type                ProviderType         @default(REST_API)
   baseUrl             String
   httpMethod          HttpMethod           @default(GET)
-  authType            ProviderAuthType     @default(QUERY_PARAM)
-  authKeyName         String?              @default("token")
+  authType            ProviderAuthType     @default(NONE)
+  authKeyName         String?
   authSecretEncrypted String?              // Criptografado com AES-256-GCM
   authSecretHint      String?              // Últimos 4 chars para exibição no Admin
-  defaultHeaders      Json?                // Ex: { "Accept": "application/json" }
-  defaultParams       Json?                // Parâmetros fixos adicionais
+  defaultHeaders      Json?
+  defaultParams       Json?
   timeoutMs           Int                  @default(25000)
   isActive            Boolean              @default(true)
   createdAt           DateTime             @default(now())
@@ -496,4 +494,14 @@ model Notification {
 
   @@index([companyId, isRead, createdAt])
   @@map("notifications")
+}
+
+model PlatformSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     Json
+  isPublic  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("platform_settings")
 }
