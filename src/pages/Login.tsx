@@ -76,25 +76,25 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col lg:flex-row">
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-white flex flex-col lg:flex-row">
       {/* Coluna Esquerda: Fiel ao Layout Oficial ANAVEL */}
       <div className="w-full lg:w-[440px] xl:w-[460px] bg-white flex flex-col justify-between relative overflow-hidden shrink-0">
-        <div className="px-8 sm:px-10 pt-8 pb-20 flex-1 flex flex-col justify-center">
+        <div className="px-8 sm:px-10 pt-5 pb-14 flex-1 flex flex-col justify-center">
           {/* Logo Oficial Grande + Arco Amarelo */}
-          <div className="mb-7 flex flex-col items-center">
+          <div className="mb-4 flex flex-col items-center">
             <img
               src="/logo-anavel.png"
               alt="ANAVEL — Associação Nacional dos Revendedores de Veículos"
-              className="w-full max-w-[330px] h-auto object-contain select-none"
+              className="w-full max-w-[290px] h-auto object-contain select-none"
               draggable={false}
             />
             <svg
-              viewBox="0 0 320 14"
-              className="w-full max-w-[310px] h-3.5 mt-2"
+              viewBox="0 0 320 12"
+              className="w-full max-w-[275px] h-3 mt-1.5"
               aria-hidden="true"
             >
               <path
-                d="M10 11 Q 160 -2, 310 9"
+                d="M10 10 Q 160 -2, 310 8"
                 fill="none"
                 stroke="#FFCC00"
                 strokeWidth="4.5"
@@ -103,22 +103,22 @@ export default function Login() {
             </svg>
           </div>
 
-          <div className="mb-6">
-            <h1 className="text-[28px] font-extrabold text-anavel-blueDark tracking-tight leading-tight">
+          <div className="mb-4">
+            <h1 className="text-2xl font-extrabold text-anavel-blueDark tracking-tight leading-tight">
               Acesse sua conta
             </h1>
-            <p className="text-[15px] text-slate-600 mt-1.5 leading-snug">
+            <p className="text-sm text-slate-600 mt-1 leading-snug">
               Consulte relatórios, histórico de veículos e muito mais.
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-3.5">
+          <form onSubmit={handleSubmit} className="space-y-2.5">
             <div>
               <label htmlFor="email" className="sr-only">
                 Login ou e-mail
               </label>
               <div className="relative">
-                <User className="w-5 h-5 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
+                <User className="w-4 h-4 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
                   id="email"
                   type="email"
@@ -126,7 +126,7 @@ export default function Login() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Login ou e-mail"
-                  className="w-full pl-12 pr-4 py-3 rounded-full border border-slate-400/80 text-sm text-slate-900 placeholder:text-slate-500 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none transition-colors"
+                  className="w-full pl-11 pr-4 py-2.5 rounded-full border border-slate-400/80 text-sm text-slate-900 placeholder:text-slate-500 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none transition-colors"
                   required
                 />
               </div>
@@ -137,7 +137,7 @@ export default function Login() {
                 Senha
               </label>
               <div className="relative">
-                <Lock className="w-5 h-5 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-slate-500 absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
                   id="password"
                   type={showPass ? 'text' : 'password'}
@@ -145,7 +145,7 @@ export default function Login() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Senha"
-                  className="w-full pl-12 pr-12 py-3 rounded-full border border-slate-400/80 text-sm text-slate-900 placeholder:text-slate-500 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none transition-colors"
+                  className="w-full pl-11 pr-11 py-2.5 rounded-full border border-slate-400/80 text-sm text-slate-900 placeholder:text-slate-500 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none transition-colors"
                   required
                 />
                 <button
@@ -154,7 +154,7 @@ export default function Login() {
                   aria-label={showPass ? 'Ocultar senha' : 'Mostrar senha'}
                   className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 hover:text-anavel-blueDark"
                 >
-                  {showPass ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -163,7 +163,7 @@ export default function Login() {
               <button
                 type="button"
                 onClick={() => setShowForgotModal(true)}
-                className="text-sm font-semibold text-anavel-blue underline underline-offset-2 hover:text-anavel-blueDark transition-colors"
+                className="text-xs font-semibold text-anavel-blue underline underline-offset-2 hover:text-anavel-blueDark transition-colors"
               >
                 Esqueci minha senha
               </button>
@@ -172,15 +172,15 @@ export default function Login() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full inline-flex items-center justify-center gap-2.5 py-3.5 px-6 rounded-full bg-gradient-to-b from-[#0A4BB5] to-[#002B7A] hover:from-[#0C56CE] hover:to-[#00338D] text-white text-base font-bold shadow-md transition-all disabled:opacity-60"
+              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-6 rounded-full bg-gradient-to-b from-[#0A4BB5] to-[#002B7A] hover:from-[#0C56CE] hover:to-[#00338D] text-white text-sm font-bold shadow-md transition-all disabled:opacity-60"
             >
-              <LogIn className="w-5 h-5" />
+              <LogIn className="w-4 h-4" />
               <span>{submitting ? 'Entrando...' : 'Entrar'}</span>
             </button>
           </form>
 
           {/* Separador */}
-          <div className="flex items-center gap-3 my-6">
+          <div className="flex items-center gap-3 my-4">
             <div className="h-px flex-1 bg-slate-200" />
             <span className="text-xs font-medium text-slate-500">Ainda não tem uma conta?</span>
             <div className="h-px flex-1 bg-slate-200" />
@@ -190,23 +190,23 @@ export default function Login() {
           <button
             type="button"
             onClick={() => setShowTrialModal(true)}
-            className="w-full inline-flex items-center justify-center gap-2.5 py-3 px-6 rounded-full border-2 border-anavel-blueDark/80 text-anavel-blueDark hover:bg-anavel-blueSoft text-sm font-bold transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-6 rounded-full border-2 border-anavel-blueDark/80 text-anavel-blueDark hover:bg-anavel-blueSoft text-sm font-bold transition-colors"
           >
-            <UserPlus className="w-5 h-5" />
+            <UserPlus className="w-4 h-4" />
             <span>Criar conta grátis</span>
           </button>
         </div>
 
         {/* Onda Tricolor ANAVEL no Rodapé */}
         <svg
-          viewBox="0 0 460 64"
+          viewBox="0 0 460 56"
           preserveAspectRatio="none"
-          className="w-full h-14 absolute bottom-0 left-0 right-0 pointer-events-none select-none"
+          className="w-full h-11 absolute bottom-0 left-0 right-0 pointer-events-none select-none"
           aria-hidden="true"
         >
-          <path d="M0,18 Q180,58 460,6 L460,64 L0,64 Z" fill="#FFCC00" />
-          <path d="M0,22 Q160,64 460,18 L460,64 L0,64 Z" fill="#00843D" />
-          <path d="M0,36 Q210,66 460,22 L460,64 L0,64 Z" fill="#002B7A" />
+          <path d="M0,14 Q180,50 460,4 L460,56 L0,56 Z" fill="#FFCC00" />
+          <path d="M0,18 Q160,56 460,14 L460,56 L0,56 Z" fill="#00843D" />
+          <path d="M0,32 Q210,58 460,18 L460,56 L0,56 Z" fill="#002B7A" />
         </svg>
       </div>
 
