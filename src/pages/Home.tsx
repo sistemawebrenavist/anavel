@@ -137,7 +137,7 @@ export default function Home() {
       {/* ================================================================= */}
       <section
         id="inicio"
-        className="relative bg-[#001D54] overflow-hidden flex items-center min-h-[590px]"
+        className="scroll-mt-20 relative bg-[#001D54] overflow-hidden flex items-center min-h-[590px]"
       >
         <div
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
@@ -272,26 +272,11 @@ export default function Home() {
       {/* ================================================================= */}
       {/* 2. A ASSOCIAÇÃO                                                   */}
       {/* ================================================================= */}
-      <section id="associacao" className="relative bg-[#001D54] overflow-hidden">
-        {/* Foto da Associação à direita com fusão azul à esquerda */}
-        <div className="relative">
-          <img
-            src="/associacao-anavel.jpg"
-            alt="Associados revendedores de veículos da ANAVEL"
-            className="hidden lg:block absolute inset-0 w-full h-full object-cover object-right select-none"
-            draggable={false}
-          />
-          <div
-            className="hidden lg:block absolute inset-0 pointer-events-none"
-            style={{
-              background:
-                'linear-gradient(90deg, #001D54 0%, #002776 34%, rgba(0,39,118,0.88) 44%, rgba(0,39,118,0.08) 60%, rgba(0,39,118,0) 100%)',
-            }}
-            aria-hidden="true"
-          />
-
-          <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-8 pt-12 pb-10">
-            <div className="max-w-lg text-white space-y-5">
+      <section id="associacao" className="scroll-mt-20 bg-[#001D54] py-12 lg:py-14 overflow-hidden">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-8 space-y-8">
+          {/* Linha Superior: Texto à esquerda + Foto inteira dos 9 associados à direita (sem corte) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+            <div className="lg:col-span-5 text-white space-y-5">
               <div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight">
                   A união e a força dos{' '}
@@ -318,80 +303,89 @@ export default function Home() {
               </div>
             </div>
 
-            {/* Foto visível em telas menores */}
-            <div className="lg:hidden mt-8 rounded-2xl overflow-hidden border border-white/15">
-              <img
-                src="/associacao-anavel.jpg"
-                alt="Associados ANAVEL"
-                className="w-full h-auto object-cover"
-              />
+            <div className="lg:col-span-7">
+              <div className="relative rounded-2xl overflow-hidden shadow-2xl border border-white/15">
+                <img
+                  src="/associacao-anavel.jpg"
+                  alt="Associados revendedores de veículos da ANAVEL"
+                  className="w-full h-auto block object-cover select-none"
+                  draggable={false}
+                />
+                <div
+                  className="hidden lg:block absolute inset-y-0 left-0 w-24 pointer-events-none"
+                  style={{
+                    background: 'linear-gradient(90deg, rgba(0,29,84,0.85) 0%, rgba(0,29,84,0) 100%)',
+                  }}
+                  aria-hidden="true"
+                />
+              </div>
             </div>
+          </div>
 
-            {/* Card Comparativo Bipartido (Banco Compartilhado vs Consulta Oficial) */}
-            <div className="mt-10 bg-white rounded-3xl shadow-2xl overflow-hidden border-2 border-white grid grid-cols-1 lg:grid-cols-2">
-              {/* Lado Esquerdo: Banco Compartilhado */}
-              <div className="flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200">
-                <div className="bg-gradient-to-r from-[#00843D] to-[#005B28] px-6 py-4 text-white flex items-center gap-4">
-                  <Database className="w-10 h-10 text-anavel-gold shrink-0" />
-                  <div className="border-l border-white/30 pl-4">
-                    <h3 className="text-lg font-extrabold leading-tight">Banco de Dados Compartilhado</h3>
-                    <p className="text-sm font-bold text-anavel-gold">(Consulta Interna – Offline)</p>
-                  </div>
-                </div>
-                <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
-                  <ul className="space-y-2.5 text-sm text-slate-800">
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
-                      <span>É o nosso <strong>acervo interno.</strong></span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
-                      <span>Reúne os relatórios de consultas já realizadas por outros associados.</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
-                      <span>Ideal para consulta <strong>rápida</strong>, pesquisa histórica e <strong>comparação de informações.</strong></span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
-                      <span><strong>Uso ilimitado e sem custo</strong> para o associado.</span>
-                    </li>
-                  </ul>
-
-                  <div className="p-3 rounded-xl bg-anavel-greenSoft border border-green-200 flex items-start gap-2.5 text-xs text-slate-800">
-                    <Info className="w-5 h-5 text-anavel-green shrink-0 mt-0.5" />
-                    <p>
-                      <strong className="text-anavel-green">Importante:</strong> são informações de consultas anteriores, não uma nova pesquisa em tempo real nas bases oficiais.
-                    </p>
-                  </div>
+          {/* Linha Inferior: Card Comparativo Bipartido (Banco Compartilhado vs Consulta Oficial) */}
+          <div className="bg-white rounded-3xl shadow-2xl overflow-hidden border-2 border-white grid grid-cols-1 lg:grid-cols-2">
+            {/* Lado Esquerdo: Banco Compartilhado */}
+            <div className="flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200">
+              <div className="bg-gradient-to-r from-[#00843D] to-[#005B28] px-6 py-4 text-white flex items-center gap-4">
+                <Database className="w-10 h-10 text-anavel-gold shrink-0" />
+                <div className="border-l border-white/30 pl-4">
+                  <h3 className="text-lg font-extrabold leading-tight">Banco de Dados Compartilhado</h3>
+                  <p className="text-sm font-bold text-anavel-gold">(Consulta Interna – Offline)</p>
                 </div>
               </div>
+              <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                <ul className="space-y-2.5 text-sm text-slate-800">
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                    <span>É o nosso <strong>acervo interno.</strong></span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                    <span>Reúne os relatórios de consultas já realizadas por outros associados.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                    <span>Ideal para consulta <strong>rápida</strong>, pesquisa histórica e <strong>comparação de informações.</strong></span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                    <span><strong>Uso ilimitado e sem custo</strong> para o associado.</span>
+                  </li>
+                </ul>
 
-              {/* Lado Direito: Consulta Oficial Online */}
-              <div className="flex flex-col">
-                <div className="bg-gradient-to-r from-[#0044AA] to-[#002266] px-6 py-4 text-white flex items-center gap-4">
-                  <Wifi className="w-10 h-10 text-white shrink-0" />
-                  <div className="border-l border-white/30 pl-4">
-                    <h3 className="text-lg font-extrabold leading-tight">Consulta Oficial</h3>
-                    <p className="text-sm font-bold text-anavel-gold">(Online – Preço de Custo)</p>
-                  </div>
+                <div className="p-3 rounded-xl bg-anavel-greenSoft border border-green-200 flex items-start gap-2.5 text-xs text-slate-800">
+                  <Info className="w-5 h-5 text-anavel-green shrink-0 mt-0.5" />
+                  <p>
+                    <strong className="text-anavel-green">Importante:</strong> são informações de consultas anteriores, não uma nova pesquisa em tempo real nas bases oficiais.
+                  </p>
                 </div>
-                <div className="p-6 flex-1">
-                  <ul className="space-y-3.5 text-sm text-slate-800">
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
-                      <span><strong>Consulta em tempo real,</strong> via integração (API) com bases e órgãos oficiais.</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
-                      <span><strong>Traz a situação mais atual do veículo</strong> (débitos, restrições, sinistro, furto/roubo, etc.).</span>
-                    </li>
-                    <li className="flex items-start gap-2.5">
-                      <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
-                      <span><strong>Consulta paga, com preço especial para associados.</strong></span>
-                    </li>
-                  </ul>
+              </div>
+            </div>
+
+            {/* Lado Direito: Consulta Oficial Online */}
+            <div className="flex flex-col">
+              <div className="bg-gradient-to-r from-[#0044AA] to-[#002266] px-6 py-4 text-white flex items-center gap-4">
+                <Wifi className="w-10 h-10 text-white shrink-0" />
+                <div className="border-l border-white/30 pl-4">
+                  <h3 className="text-lg font-extrabold leading-tight">Consulta Oficial</h3>
+                  <p className="text-sm font-bold text-anavel-gold">(Online – Preço de Custo)</p>
                 </div>
+              </div>
+              <div className="p-6 flex-1">
+                <ul className="space-y-3.5 text-sm text-slate-800">
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
+                    <span><strong>Consulta em tempo real,</strong> via integração (API) com bases e órgãos oficiais.</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
+                    <span><strong>Traz a situação mais atual do veículo</strong> (débitos, restrições, sinistro, furto/roubo, etc.).</span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
+                    <span><strong>Consulta paga, com preço especial para associados.</strong></span>
+                  </li>
+                </ul>
               </div>
             </div>
           </div>
@@ -401,7 +395,7 @@ export default function Home() {
       {/* ================================================================= */}
       {/* 3. CONSULTAS & PREÇOS (100% DINÂMICO VIA BANCO DE DADOS)          */}
       {/* ================================================================= */}
-      <section id="consultas" className="bg-slate-50 pb-12">
+      <section id="consultas" className="scroll-mt-20 bg-slate-50 pb-12">
         {/* Cabeçalho com Foto dos Carros Gerada no Nano Banana */}
         <div className="relative bg-[#001D54] overflow-hidden">
           <img
@@ -541,7 +535,7 @@ export default function Home() {
       {/* ================================================================= */}
       {/* 4. VANTAGENS DE SER ASSOCIADO ANAVEL                              */}
       {/* ================================================================= */}
-      <section id="vantagens" className="bg-white py-14 border-t border-slate-100">
+      <section id="vantagens" className="scroll-mt-20 bg-white py-14 border-t border-slate-100">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left mb-10">
             <TrendingUp className="w-12 h-12 text-anavel-gold shrink-0" />
@@ -637,7 +631,7 @@ export default function Home() {
       {/* ================================================================= */}
       {/* 5. COMO SE ASSOCIAR À ANAVEL (5 PASSOS)                           */}
       {/* ================================================================= */}
-      <section id="como-associar" className="bg-slate-50/70 py-14 border-t border-slate-200">
+      <section id="como-associar" className="scroll-mt-20 bg-slate-50/70 py-14 border-t border-slate-200">
         <div className="max-w-[1360px] mx-auto px-4 sm:px-8">
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left mb-10">
             <Handshake className="w-12 h-12 text-anavel-blueDark shrink-0" />
