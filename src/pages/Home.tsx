@@ -54,6 +54,17 @@ function getProductIcon(inputType: string, name: string) {
 export default function Home() {
   const [vitrine, setVitrine] = useState<PublicProduct[]>([]);
   const [loadingVitrine, setLoadingVitrine] = useState(true);
+  const [activeSection, setActiveSection] = useState<string>('inicio');
+
+  const scrollToSection = (e: React.MouseEvent<HTMLAnchorElement>, sectionId: string) => {
+    e.preventDefault();
+    setActiveSection(sectionId);
+    const el = document.getElementById(sectionId);
+    if (!el) return;
+    const headerOffset = 84;
+    const top = el.getBoundingClientRect().top + window.scrollY - headerOffset;
+    window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  };
 
   useEffect(() => {
     api
@@ -94,24 +105,27 @@ export default function Home() {
           </Link>
 
           <nav aria-label="Menu institucional" className="hidden lg:flex items-center gap-6 text-sm font-semibold text-slate-800">
-            <a href="#inicio" className="text-anavel-green border-b-2 border-anavel-green pb-1">
-              Início
-            </a>
-            <a href="#associacao" className="hover:text-anavel-blue transition-colors">
-              A Associação
-            </a>
-            <a href="#consultas" className="hover:text-anavel-blue transition-colors">
-              Consultas & Preços
-            </a>
-            <a href="#vantagens" className="hover:text-anavel-blue transition-colors">
-              Vantagens
-            </a>
-            <a href="#como-associar" className="hover:text-anavel-blue transition-colors">
-              Como se Associar
-            </a>
-            <a href="#contato" className="hover:text-anavel-blue transition-colors">
-              Contato
-            </a>
+            {[
+              { id: 'inicio', label: 'Início' },
+              { id: 'associacao', label: 'A Associação' },
+              { id: 'consultas', label: 'Consultas & Preços' },
+              { id: 'vantagens', label: 'Vantagens' },
+              { id: 'como-associar', label: 'Como se Associar' },
+              { id: 'contato', label: 'Contato' },
+            ].map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                onClick={(e) => scrollToSection(e, item.id)}
+                className={`pb-1 transition-colors ${
+                  activeSection === item.id
+                    ? 'text-anavel-green border-b-2 border-anavel-green font-bold'
+                    : 'hover:text-anavel-blue'
+                }`}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -416,7 +430,7 @@ export default function Home() {
           <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-8 pt-10 pb-24">
             <div className="flex items-center gap-4 max-w-2xl">
               <div className="w-16 h-16 rounded-full border-4 border-anavel-gold flex items-center justify-center shrink-0 bg-[#001D54]/60">
-                <Search className="w-8 h-8 text-anavel-gold" />
+                <Car className="w-8 h-8 text-anavel-gold" />
               </div>
               <div>
                 <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -425,6 +439,9 @@ export default function Home() {
                 <p className="text-sm sm:text-base text-blue-100 mt-1">
                   Consultas veiculares e de crédito com informações completas, seguras e a preço de custo, exclusivas para os associados da ANAVEL.
                 </p>
+                <svg viewBox="0 0 280 10" className="w-56 h-2.5 mt-2" aria-hidden="true">
+                  <path d="M4 8 Q 140 -2, 276 7" fill="none" stroke="#FFCC00" strokeWidth="3.5" strokeLinecap="round" />
+                </svg>
               </div>
             </div>
           </div>
@@ -437,16 +454,16 @@ export default function Home() {
               Carregando consultas disponíveis...
             </div>
           ) : vitrine.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm">
-              <p className="text-base font-bold text-anavel-blueDark">
-                Catálogo exclusivo para associados ANAVEL
+            <div className="bg-gradient-to-b from-white to-[#F2FBF4] border-2 border-green-200/80 rounded-2xl p-10 text-center shadow-lg">
+              <p className="text-lg font-extrabold text-anavel-blueDark">
+                Nenhuma consulta disponível no momento
               </p>
-              <p className="text-sm text-slate-600 mt-1">
-                Os produtos publicados pela administração aparecem automaticamente aqui com seus valores atualizados.
+              <p className="text-sm text-slate-600 mt-1.5">
+                Assim que os produtos forem publicados pela administração, os valores e detalhes aparecerão automaticamente aqui.
               </p>
               <Link
                 to="/login"
-                className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 rounded-full bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold"
+                className="inline-flex items-center gap-2 mt-5 px-6 py-2.5 rounded-full bg-gradient-to-b from-[#169C43] to-[#006B31] hover:from-[#18AE4B] hover:to-[#007B38] text-white text-xs font-bold shadow-sm"
               >
                 Acessar Área do Associado
               </Link>
@@ -462,7 +479,7 @@ export default function Home() {
                     className={`rounded-2xl p-5 flex flex-col justify-between shadow-lg border-2 ${
                       isHighlight
                         ? 'bg-gradient-to-b from-[#FFFCE6] to-[#FFF2A8] border-anavel-gold'
-                        : 'bg-white border-green-200/80'
+                        : 'bg-gradient-to-b from-white to-[#F2FBF4] border-green-200/80'
                     }`}
                   >
                     <div>

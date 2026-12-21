@@ -4,7 +4,7 @@ import { AnavelLogo } from '../ui/AnavelLogo';
 
 export const Footer: React.FC = () => {
   return (
-    <footer id="contato" className="bg-white border-t border-slate-200 text-slate-700">
+    <footer id="contato" className="scroll-mt-24 bg-white border-t border-slate-200 text-slate-700">
       <div className="max-w-[1360px] mx-auto px-4 sm:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
         {/* Logo */}
         <div className="lg:col-span-3 flex justify-center lg:justify-start">
