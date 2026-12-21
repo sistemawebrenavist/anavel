@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 
 import Home from './pages/Home';
 import Login from './pages/Login';
+import NotFound from './pages/NotFound';
 import LoginAdmin from './pages/admin/LoginAdmin';
 import DashboardCliente from './pages/assinante/DashboardCliente';
 import CatalogoProdutos from './pages/assinante/CatalogoProdutos';
@@ -94,7 +95,7 @@ export default function App() {
           <Route path="/admin/configuracoes" element={<SuperAdminRoute><ConfiguracoesAdmin /></SuperAdminRoute>} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
   );

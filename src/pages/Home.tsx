@@ -1,11 +1,74 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarDays, Check, Handshake, User, MousePointerClick } from 'lucide-react';
+import {
+  Building2,
+  CalendarDays,
+  Car,
+  Check,
+  ChevronRight,
+  CloudDownload,
+  Coins,
+  CreditCard,
+  Database,
+  FileText,
+  Handshake,
+  Info,
+  Laptop,
+  MousePointerClick,
+  Scale,
+  Search,
+  ShieldCheck,
+  Store,
+  Tag,
+  TrendingUp,
+  User,
+  Users,
+  Wifi,
+} from 'lucide-react';
 import { AnavelLogo } from '../components/ui/AnavelLogo';
+import { Footer } from '../components/layout/Footer';
+import { api } from '../services/api';
+import { formatCurrency } from '../utils/masks';
+
+interface PublicProduct {
+  id: string;
+  code: string;
+  slug: string;
+  name: string;
+  description?: string | null;
+  features: string[];
+  inputType: string;
+  executionMode: string;
+  salePrice: number;
+  category?: { name: string; slug: string } | null;
+}
+
+function getProductIcon(inputType: string, name: string) {
+  const low = name.toLowerCase();
+  if (low.includes('judicial') || low.includes('processo')) return Scale;
+  if (inputType === 'CNPJ') return Building2;
+  if (inputType === 'CPF' || inputType === 'CPF_CNPJ') return User;
+  return Car;
+}
 
 export default function Home() {
+  const [vitrine, setVitrine] = useState<PublicProduct[]>([]);
+  const [loadingVitrine, setLoadingVitrine] = useState(true);
+
+  useEffect(() => {
+    api
+      .get('/api/consultas/vitrine')
+      .then(({ data }) => {
+        if (data?.success && Array.isArray(data.products)) {
+          setVitrine(data.products);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingVitrine(false));
+  }, []);
+
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col scroll-smooth">
       {/* Faixa Superior Institucional */}
       <div className="bg-anavel-blueDark text-white text-xs relative overflow-hidden">
         <div
@@ -38,7 +101,7 @@ export default function Home() {
               A Associação
             </a>
             <a href="#consultas" className="hover:text-anavel-blue transition-colors">
-              Consultas
+              Consultas & Preços
             </a>
             <a href="#vantagens" className="hover:text-anavel-blue transition-colors">
               Vantagens
@@ -69,12 +132,13 @@ export default function Home() {
         </div>
       </header>
 
-      {/* HERO PRINCIPAL — Foto centralizada sem cortar nenhuma pessoa nas laterais */}
+      {/* ================================================================= */}
+      {/* 1. HERO PRINCIPAL                                                 */}
+      {/* ================================================================= */}
       <section
         id="inicio"
-        className="relative flex-1 bg-[#001D54] overflow-hidden flex items-center min-h-[600px]"
+        className="relative bg-[#001D54] overflow-hidden flex items-center min-h-[590px]"
       >
-        {/* Camada Central da Foto da Sala (enquadrada para manter os 11 associados visíveis entre os painéis laterais) */}
         <div
           className="absolute inset-0 flex items-center justify-center pointer-events-none"
           aria-hidden="true"
@@ -86,7 +150,6 @@ export default function Home() {
               className="w-full h-full object-cover object-center select-none"
               draggable={false}
             />
-            {/* Fusão suave das bordas esquerda e direita da foto com o azul marinho #001D54 */}
             <div
               className="absolute inset-0"
               style={{
@@ -103,9 +166,7 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Conteúdo sobreposto em 3 áreas (Esquerda fixa, Centro amplo com a foto + CTA na base, Direita fixa) */}
         <div className="relative z-10 max-w-[1440px] w-full mx-auto px-4 sm:px-8 py-8 lg:py-10 flex flex-col lg:flex-row items-center lg:items-stretch justify-between gap-8">
-          {/* Coluna Esquerda */}
           <div className="w-full lg:w-[310px] xl:w-[330px] shrink-0 flex flex-col justify-center space-y-4 text-white">
             <h1 className="text-3xl xl:text-[34px] font-extrabold leading-[1.12] tracking-tight drop-shadow-sm">
               Milhões de informações de veículos{' '}
@@ -117,7 +178,6 @@ export default function Home() {
               <strong className="text-anavel-gold">menor preço do mercado.</strong>
             </p>
 
-            {/* Box Compra Direta na Fonte */}
             <div className="inline-flex items-center gap-3 px-4 py-3 rounded-2xl border-2 border-anavel-gold bg-[#001D54]/90 shadow-lg">
               <Handshake className="w-8 h-8 text-anavel-gold shrink-0" />
               <div>
@@ -131,7 +191,6 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Coluna Central (Espaço limpo mostrando todos os associados + CTA na base) */}
           <div className="flex-1 flex flex-col items-center justify-end lg:min-h-[470px] pt-4 lg:pt-0">
             <Link
               to="/login"
@@ -154,7 +213,6 @@ export default function Home() {
             </p>
           </div>
 
-          {/* Coluna Direita: Card Associe-se à ANAVEL */}
           <div className="w-full lg:w-[300px] xl:w-[320px] shrink-0 flex items-center justify-center lg:justify-end">
             <div className="w-full rounded-2xl overflow-hidden border-2 border-anavel-gold/90 bg-gradient-to-b from-[#FFFFFF] via-[#FFFDF2] to-[#FFF4B8] shadow-2xl">
               <div className="bg-gradient-to-b from-[#169C43] to-[#007332] px-4 py-2.5 text-center">
@@ -210,6 +268,457 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      {/* ================================================================= */}
+      {/* 2. A ASSOCIAÇÃO                                                   */}
+      {/* ================================================================= */}
+      <section id="associacao" className="relative bg-[#001D54] overflow-hidden">
+        {/* Foto da Associação à direita com fusão azul à esquerda */}
+        <div className="relative">
+          <img
+            src="/associacao-anavel.jpg"
+            alt="Associados revendedores de veículos da ANAVEL"
+            className="hidden lg:block absolute inset-0 w-full h-full object-cover object-right select-none"
+            draggable={false}
+          />
+          <div
+            className="hidden lg:block absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(90deg, #001D54 0%, #002776 34%, rgba(0,39,118,0.88) 44%, rgba(0,39,118,0.08) 60%, rgba(0,39,118,0) 100%)',
+            }}
+            aria-hidden="true"
+          />
+
+          <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-8 pt-12 pb-10">
+            <div className="max-w-lg text-white space-y-5">
+              <div>
+                <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight">
+                  A união e a força dos{' '}
+                  <span className="text-anavel-gold">revendedores de veículos</span> de todo o Brasil.
+                </h2>
+                <svg viewBox="0 0 280 12" className="w-60 h-3 mt-2" aria-hidden="true">
+                  <path d="M4 10 Q 140 -2, 276 8" fill="none" stroke="#FFCC00" strokeWidth="4" strokeLinecap="round" />
+                </svg>
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <Users className="w-9 h-9 text-anavel-gold shrink-0 mt-0.5" />
+                <p className="text-sm sm:text-base text-blue-100 leading-relaxed">
+                  <strong className="text-anavel-gold">Nós,</strong> proprietários e empresários do segmento de revenda de veículos, nos unimos para ter mais informação, segurança e melhores condições para o nosso negócio.
+                </p>
+              </div>
+
+              <div className="flex items-start gap-3.5">
+                <Handshake className="w-9 h-9 text-anavel-gold shrink-0 mt-0.5" />
+                <p className="text-sm sm:text-base text-blue-100 leading-relaxed">
+                  E, para informações atualizadas, contamos também com a{' '}
+                  <strong className="text-anavel-gold">Consulta Oficial (Online),</strong> que acessa as bases públicas e oficiais do país.
+                </p>
+              </div>
+            </div>
+
+            {/* Foto visível em telas menores */}
+            <div className="lg:hidden mt-8 rounded-2xl overflow-hidden border border-white/15">
+              <img
+                src="/associacao-anavel.jpg"
+                alt="Associados ANAVEL"
+                className="w-full h-auto object-cover"
+              />
+            </div>
+
+            {/* Card Comparativo Bipartido (Banco Compartilhado vs Consulta Oficial) */}
+            <div className="mt-10 bg-white rounded-3xl shadow-2xl overflow-hidden border-2 border-white grid grid-cols-1 lg:grid-cols-2">
+              {/* Lado Esquerdo: Banco Compartilhado */}
+              <div className="flex flex-col border-b lg:border-b-0 lg:border-r border-slate-200">
+                <div className="bg-gradient-to-r from-[#00843D] to-[#005B28] px-6 py-4 text-white flex items-center gap-4">
+                  <Database className="w-10 h-10 text-anavel-gold shrink-0" />
+                  <div className="border-l border-white/30 pl-4">
+                    <h3 className="text-lg font-extrabold leading-tight">Banco de Dados Compartilhado</h3>
+                    <p className="text-sm font-bold text-anavel-gold">(Consulta Interna – Offline)</p>
+                  </div>
+                </div>
+                <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                  <ul className="space-y-2.5 text-sm text-slate-800">
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                      <span>É o nosso <strong>acervo interno.</strong></span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                      <span>Reúne os relatórios de consultas já realizadas por outros associados.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                      <span>Ideal para consulta <strong>rápida</strong>, pesquisa histórica e <strong>comparação de informações.</strong></span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-green shrink-0 mt-1 stroke-[3]" />
+                      <span><strong>Uso ilimitado e sem custo</strong> para o associado.</span>
+                    </li>
+                  </ul>
+
+                  <div className="p-3 rounded-xl bg-anavel-greenSoft border border-green-200 flex items-start gap-2.5 text-xs text-slate-800">
+                    <Info className="w-5 h-5 text-anavel-green shrink-0 mt-0.5" />
+                    <p>
+                      <strong className="text-anavel-green">Importante:</strong> são informações de consultas anteriores, não uma nova pesquisa em tempo real nas bases oficiais.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lado Direito: Consulta Oficial Online */}
+              <div className="flex flex-col">
+                <div className="bg-gradient-to-r from-[#0044AA] to-[#002266] px-6 py-4 text-white flex items-center gap-4">
+                  <Wifi className="w-10 h-10 text-white shrink-0" />
+                  <div className="border-l border-white/30 pl-4">
+                    <h3 className="text-lg font-extrabold leading-tight">Consulta Oficial</h3>
+                    <p className="text-sm font-bold text-anavel-gold">(Online – Preço de Custo)</p>
+                  </div>
+                </div>
+                <div className="p-6 flex-1">
+                  <ul className="space-y-3.5 text-sm text-slate-800">
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
+                      <span><strong>Consulta em tempo real,</strong> via integração (API) com bases e órgãos oficiais.</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
+                      <span><strong>Traz a situação mais atual do veículo</strong> (débitos, restrições, sinistro, furto/roubo, etc.).</span>
+                    </li>
+                    <li className="flex items-start gap-2.5">
+                      <Check className="w-4 h-4 text-anavel-blue shrink-0 mt-1 stroke-[3]" />
+                      <span><strong>Consulta paga, com preço especial para associados.</strong></span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
+      {/* 3. CONSULTAS & PREÇOS (100% DINÂMICO VIA BANCO DE DADOS)          */}
+      {/* ================================================================= */}
+      <section id="consultas" className="bg-slate-50 pb-12">
+        {/* Cabeçalho com Foto dos Carros Gerada no Nano Banana */}
+        <div className="relative bg-[#001D54] overflow-hidden">
+          <img
+            src="/consultas-carros.jpg"
+            alt="Showroom de veículos ANAVEL"
+            className="absolute inset-0 w-full h-full object-cover object-right select-none"
+            draggable={false}
+          />
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(90deg, #001D54 0%, #002776 38%, rgba(0,39,118,0.85) 54%, rgba(0,29,84,0.18) 78%, rgba(0,29,84,0.1) 100%)',
+            }}
+            aria-hidden="true"
+          />
+
+          <div className="relative z-10 max-w-[1360px] mx-auto px-4 sm:px-8 pt-10 pb-24">
+            <div className="flex items-center gap-4 max-w-2xl">
+              <div className="w-16 h-16 rounded-full border-4 border-anavel-gold flex items-center justify-center shrink-0 bg-[#001D54]/60">
+                <Search className="w-8 h-8 text-anavel-gold" />
+              </div>
+              <div>
+                <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+                  Consultas & <span className="text-anavel-gold">Preços</span>
+                </h2>
+                <p className="text-sm sm:text-base text-blue-100 mt-1">
+                  Consultas veiculares e de crédito com informações completas, seguras e a preço de custo, exclusivas para os associados da ANAVEL.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Cards Dinâmicos vindos de GET /api/consultas/vitrine (zero array hardcoded) */}
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8 -mt-14 relative z-20">
+          {loadingVitrine ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center text-sm text-slate-500 shadow-sm">
+              Carregando consultas disponíveis...
+            </div>
+          ) : vitrine.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center shadow-sm">
+              <p className="text-base font-bold text-anavel-blueDark">
+                Catálogo exclusivo para associados ANAVEL
+              </p>
+              <p className="text-sm text-slate-600 mt-1">
+                Os produtos publicados pela administração aparecem automaticamente aqui com seus valores atualizados.
+              </p>
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-2 mt-4 px-5 py-2.5 rounded-full bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold"
+              >
+                Acessar Área do Associado
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+              {vitrine.map((prod, idx) => {
+                const Icon = getProductIcon(prod.inputType, prod.name);
+                const isHighlight = idx === vitrine.length - 1 && vitrine.length >= 4;
+                return (
+                  <div
+                    key={prod.id}
+                    className={`rounded-2xl p-5 flex flex-col justify-between shadow-lg border-2 ${
+                      isHighlight
+                        ? 'bg-gradient-to-b from-[#FFFCE6] to-[#FFF2A8] border-anavel-gold'
+                        : 'bg-white border-green-200/80'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex justify-center mb-3">
+                        <Icon className={`w-9 h-9 ${isHighlight ? 'text-anavel-blueDark' : 'text-anavel-green'}`} />
+                      </div>
+                      <h3 className="text-base font-extrabold text-anavel-blueDark text-center leading-snug">
+                        {prod.name}
+                      </h3>
+
+                      {prod.features?.length > 0 ? (
+                        <ul className="mt-4 space-y-1.5 text-xs text-slate-700">
+                          {prod.features.map((feat, fIdx) => (
+                            <li key={fIdx} className="flex items-start gap-1.5">
+                              <Check className="w-3.5 h-3.5 text-anavel-green shrink-0 mt-0.5 stroke-[3]" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        prod.description && (
+                          <p className="mt-3 text-xs text-slate-700 text-center leading-relaxed">
+                            {prod.description}
+                          </p>
+                        )
+                      )}
+                    </div>
+
+                    <Link
+                      to="/login"
+                      className="mt-5 block text-center py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#169C43] to-[#006B31] hover:from-[#18AE4B] hover:to-[#007B38] text-white shadow-sm transition-all"
+                    >
+                      <span className="block text-xl font-extrabold font-mono tabular-nums leading-none">
+                        {formatCurrency(prod.salePrice)}
+                      </span>
+                      <span className="block text-[11px] text-green-100 mt-0.5">por consulta</span>
+                    </Link>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Barra Azul Inferior com 5 Selos */}
+          <div className="mt-6 bg-anavel-blueDark text-white rounded-2xl px-6 py-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-xs font-semibold">
+            <div className="flex items-center gap-2.5">
+              <Users className="w-6 h-6 text-anavel-gold shrink-0" />
+              <span>Rede nacional de lojistas</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Coins className="w-6 h-6 text-anavel-gold shrink-0" />
+              <span>Informações mais completas</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <CloudDownload className="w-6 h-6 text-anavel-gold shrink-0" />
+              <span>Consultas gratuitas do nosso banco de dados</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <Database className="w-6 h-6 text-anavel-gold shrink-0" />
+              <span>Banco de dados sempre atualizado</span>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="w-6 h-6 text-anavel-gold shrink-0" />
+              <span>Mais segurança nas suas negociações</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
+      {/* 4. VANTAGENS DE SER ASSOCIADO ANAVEL                              */}
+      {/* ================================================================= */}
+      <section id="vantagens" className="bg-white py-14 border-t border-slate-100">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left mb-10">
+            <TrendingUp className="w-12 h-12 text-anavel-gold shrink-0" />
+            <div className="sm:border-l-2 sm:border-slate-300 sm:pl-5">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-anavel-blueDark tracking-tight">
+                Vantagens de ser associado <span className="text-anavel-gold">ANAVEL</span>
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 mt-1">
+                Mais informação, mais economia, mais segurança e mais competitividade para o seu negócio.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Card 1 */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-anavel-blueSoft flex items-center justify-center shrink-0">
+                <Database className="w-11 h-11 text-anavel-blue" />
+              </div>
+              <div className="border-l border-slate-200 pl-5">
+                <h3 className="text-lg font-extrabold text-anavel-blueDark">Banco de dados compartilhado</h3>
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                  Milhões de informações de relatórios já realizados por outros associados, sempre disponíveis para você consultar, sem custo adicional.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 2 */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-anavel-greenSoft border-2 border-anavel-green flex flex-col items-center justify-center shrink-0 text-center">
+                <span className="text-base font-extrabold text-anavel-blueDark leading-none">+15 mil</span>
+                <span className="text-[11px] font-bold text-anavel-green mt-0.5">por dia</span>
+              </div>
+              <div className="border-l border-slate-200 pl-5">
+                <h3 className="text-lg font-extrabold text-anavel-blueDark">Mais de 15 mil consultas todos os dias</h3>
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                  Todas as consultas realizadas diariamente pela nossa rede ficam armazenadas em nossa base, ampliando cada vez mais o banco de dados para todos os associados.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 3 */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-anavel-green flex items-center justify-center shrink-0">
+                <span className="inline-flex items-center gap-1 text-white font-extrabold text-sm -rotate-12">
+                  <Tag className="w-4 h-4" /> GRÁTIS
+                </span>
+              </div>
+              <div className="border-l border-slate-200 pl-5">
+                <h3 className="text-lg font-extrabold text-anavel-blueDark">Muitas informações gratuitas</h3>
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                  Acesse diversas informações do veículo sem pagar nada, com dados já coletados e disponíveis na base da associação.
+                </p>
+              </div>
+            </div>
+
+            {/* Card 4 */}
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex items-center gap-5">
+              <div className="w-20 h-20 rounded-2xl bg-amber-50 flex items-center justify-center shrink-0">
+                <Coins className="w-11 h-11 text-anavel-goldDark" />
+              </div>
+              <div className="border-l border-slate-200 pl-5">
+                <h3 className="text-lg font-extrabold text-anavel-blueDark">Economia real nas consultas pagas</h3>
+                <p className="text-sm text-slate-600 mt-1 leading-relaxed">
+                  Compramos em grande volume, em nome de todos os associados, e conseguimos preços muito mais baixos do que os praticados no mercado.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Barra Branca Inferior de 4 Selos */}
+          <div className="mt-8 bg-slate-50 border border-slate-200 rounded-2xl px-6 py-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-bold text-anavel-blueDark">
+            <div className="flex items-center gap-3">
+              <Users className="w-7 h-7 text-anavel-blue shrink-0" />
+              <span>Rede nacional de lojistas</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <Coins className="w-7 h-7 text-anavel-goldDark shrink-0" />
+              <span>Informações mais completas</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <CloudDownload className="w-7 h-7 text-anavel-blue shrink-0" />
+              <span>Consultas gratuitas no nosso banco de dados</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <ShieldCheck className="w-7 h-7 text-anavel-green shrink-0" />
+              <span>Mais segurança nas suas negociações</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
+      {/* 5. COMO SE ASSOCIAR À ANAVEL (5 PASSOS)                           */}
+      {/* ================================================================= */}
+      <section id="como-associar" className="bg-slate-50/70 py-14 border-t border-slate-200">
+        <div className="max-w-[1360px] mx-auto px-4 sm:px-8">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 text-center sm:text-left mb-10">
+            <Handshake className="w-12 h-12 text-anavel-blueDark shrink-0" />
+            <div className="sm:border-l-2 sm:border-slate-300 sm:pl-5">
+              <h2 className="text-3xl sm:text-4xl font-extrabold text-anavel-blueDark tracking-tight">
+                Como se associar à <span className="text-anavel-gold">ANAVEL</span>
+              </h2>
+              <p className="text-sm sm:text-base text-slate-600 mt-1">
+                É simples, rápido e seguro. Siga o passo a passo e faça parte da nossa rede.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-stretch">
+            {[
+              {
+                step: 'Passo 1',
+                title: 'Clique em Associe-se',
+                desc: 'Acesse o botão “Associe-se à ANAVEL” e inicie o seu cadastro.',
+                Icon: Laptop,
+              },
+              {
+                step: 'Passo 2',
+                title: 'Envie os documentos',
+                desc: 'Informe os dados da sua empresa e envie a documentação solicitada (CNPJ e demais comprovantes).',
+                Icon: FileText,
+              },
+              {
+                step: 'Passo 3',
+                title: 'Auditoria e validação',
+                desc: 'Nossa equipe verifica as informações e confirma se a empresa atua no segmento de revenda de veículos.',
+                Icon: Store,
+              },
+              {
+                step: 'Passo 4',
+                title: 'Pagamento da taxa de associação',
+                desc: 'Após a aprovação, realize o pagamento da taxa de associação (manutenção) para ativar o seu acesso.',
+                Icon: CreditCard,
+              },
+              {
+                step: 'Passo 5',
+                title: 'Comece a usar',
+                desc: 'Seu cadastro será liberado e você já poderá consultar o banco de dados, acessar as informações gratuitas e aproveitar todas as vantagens de ser associado ANAVEL.',
+                Icon: ShieldCheck,
+              },
+            ].map((item, idx) => {
+              const Icon = item.Icon;
+              return (
+                <div key={item.step} className="relative flex items-stretch">
+                  <div className="w-full bg-gradient-to-b from-white via-white to-[#EEF9F1] border border-slate-200 rounded-2xl p-5 flex flex-col items-center text-center shadow-xs">
+                    <div className="w-16 h-16 rounded-2xl bg-anavel-blueSoft flex items-center justify-center mb-4">
+                      <Icon className="w-9 h-9 text-anavel-blueDark" />
+                    </div>
+                    <span className="px-4 py-1 rounded-full bg-anavel-blueDark text-white text-xs font-bold mb-3">
+                      {item.step}
+                    </span>
+                    <h3 className="text-base font-extrabold text-anavel-blueDark leading-snug">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 mt-2 leading-relaxed">{item.desc}</p>
+                  </div>
+
+                  {idx < 4 && (
+                    <div
+                      className="hidden lg:flex absolute -right-3.5 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-full bg-anavel-green text-white items-center justify-center shadow"
+                      aria-hidden="true"
+                    >
+                      <ChevronRight className="w-4 h-4 stroke-[3]" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
+      {/* 6. RODAPÉ OFICIAL ANAVEL                                          */}
+      {/* ================================================================= */}
+      <Footer />
     </div>
   );
 }

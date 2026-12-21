@@ -4,13 +4,15 @@ import {
   executarConsultaWeb,
   listarCatalogoAssociado,
   listarHistoricoAssociado,
+  listarVitrinePublica,
   obterDetalhesConsulta,
   verificarAutenticidadeLaudo,
 } from '../controllers/consultaController';
 
 const router = Router();
 
-// Verificação pública de autenticidade de laudo via QR Code
+// Rotas públicas (verificação de laudo e vitrine whitelabel da landing page)
+router.get('/vitrine', listarVitrinePublica);
 router.get('/verificar/:token', verificarAutenticidadeLaudo);
 
 // Rotas autenticadas do Portal do Associado

@@ -492,6 +492,36 @@ export const executarConsultaApiB2B = async (req: ApiKeyRequest, res: Response) 
 };
 
 /**
+ * GET /api/consultas/vitrine (Público, 100% Whitelabel — alimenta a seção Consultas & Preços da Landing Page sem arrays estáticos)
+ */
+export const listarVitrinePublica = async (_req: Request, res: Response) => {
+  const products = await prisma.product.findMany({
+    where: { isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    select: {
+      id: true,
+      code: true,
+      slug: true,
+      name: true,
+      description: true,
+      features: true,
+      inputType: true,
+      executionMode: true,
+      salePrice: true,
+      category: { select: { name: true, slug: true } },
+    },
+  });
+
+  return res.json({
+    success: true,
+    products: products.map((p) => ({
+      ...p,
+      salePrice: Number(p.salePrice),
+    })),
+  });
+};
+
+/**
  * GET /api/consultas/catalogo (Catálogo dinâmico para o Associado — sem fontes nem custos internos)
  */
 export const listarCatalogoAssociado = async (req: AuthenticatedRequest, res: Response) => {
