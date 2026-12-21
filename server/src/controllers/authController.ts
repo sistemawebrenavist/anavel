@@ -150,3 +150,92 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
 
   return res.json({ success: true, message: 'Dados atualizados com sucesso.' });
 };
+
+export const registerTrial = async (req: Request, res: Response) => {
+  const { name, email, password, razaoSocial, cnpjCpf, telefone, cidade, estado } = req.body || {};
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanDoc = String(cnpjCpf || '').replace(/\D/g, '');
+
+  if (!name || !cleanEmail || !password || String(password).length < 8 || !razaoSocial || cleanDoc.length < 11) {
+    return res.status(400).json({
+      success: false,
+      message: 'Preencha nome, razão social, CPF/CNPJ válido, e-mail e senha (mínimo 8 caracteres).',
+    });
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
+  if (existing) {
+    return res.status(409).json({ success: false, message: 'Já existe uma conta cadastrada com este e-mail.' });
+  }
+
+  const existingCompany = await prisma.company.findUnique({ where: { cnpjCpf: cleanDoc } });
+  if (existingCompany) {
+    return res.status(409).json({ success: false, message: 'Já existe uma empresa cadastrada com este CPF/CNPJ.' });
+  }
+
+  const passwordHash = await bcrypt.hash(String(password), 10);
+  const trialExpiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+
+  const company = await prisma.company.create({
+    data: {
+      cnpjCpf: cleanDoc,
+      razaoSocial: String(razaoSocial).trim(),
+      nomeFantasia: String(razaoSocial).trim(),
+      email: cleanEmail,
+      telefone: telefone ? String(telefone).trim() : null,
+      cidade: cidade ? String(cidade).trim() : null,
+      estado: estado ? String(estado).trim().toUpperCase().slice(0, 2) : null,
+      accountType: 'TRIAL',
+      trialExpiresAt,
+      creditsBalance: 0,
+      creditLimit: 0,
+      allowedProducts: ['ALL'],
+      users: {
+        create: {
+          name: String(name).trim(),
+          email: cleanEmail,
+          password: passwordHash,
+          role: 'COMPANY_ADMIN',
+          isSuperAdmin: false,
+        },
+      },
+    },
+    include: { users: true },
+  });
+
+  const createdUser = company.users[0];
+  const token = jwt.sign(
+    { userId: createdUser.id, companyId: company.id, isSuperAdmin: false },
+    getJwtSecret(),
+    { expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as any }
+  );
+
+  return res.status(201).json({
+    success: true,
+    token,
+    message: 'Conta teste criada com sucesso! Você tem 3 dias grátis para consultar a base interna.',
+    user: {
+      id: createdUser.id,
+      name: createdUser.name,
+      email: createdUser.email,
+      role: createdUser.role,
+      isSuperAdmin: false,
+      companyId: company.id,
+      company: {
+        id: company.id,
+        razaoSocial: company.razaoSocial,
+        nomeFantasia: company.nomeFantasia,
+        cnpjCpf: company.cnpjCpf,
+        cidade: company.cidade,
+        estado: company.estado,
+        accountType: company.accountType,
+        creditsBalance: 0,
+        creditLimit: 0,
+        billingDueDate: company.billingDueDate,
+        trialExpiresAt: company.trialExpiresAt,
+        isUnlimited: false,
+        allowedProducts: company.allowedProducts,
+      },
+    },
+  });
+};
