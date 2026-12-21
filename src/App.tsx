@@ -22,6 +22,7 @@ import GerenciarProdutos from './pages/admin/GerenciarProdutos';
 import GerenciarCategorias from './pages/admin/GerenciarCategorias';
 import GerenciarRegras from './pages/admin/GerenciarRegras';
 import GerenciarClientes from './pages/admin/GerenciarClientes';
+import TabelaPrecosAdmin from './pages/admin/TabelaPrecosAdmin';
 import LogsApi from './pages/admin/LogsApi';
 import ConfiguracoesAdmin from './pages/admin/ConfiguracoesAdmin';
 
@@ -89,6 +90,7 @@ export default function App() {
           <Route path="/admin/dashboard" element={<SuperAdminRoute><DashboardAdmin /></SuperAdminRoute>} />
           <Route path="/admin/provedores" element={<SuperAdminRoute><GerenciarProvedores /></SuperAdminRoute>} />
           <Route path="/admin/produtos" element={<SuperAdminRoute><GerenciarProdutos /></SuperAdminRoute>} />
+          <Route path="/admin/tabela-precos" element={<SuperAdminRoute><TabelaPrecosAdmin /></SuperAdminRoute>} />
           <Route path="/admin/categorias" element={<SuperAdminRoute><GerenciarCategorias /></SuperAdminRoute>} />
           <Route path="/admin/regras" element={<SuperAdminRoute><GerenciarRegras /></SuperAdminRoute>} />
           <Route path="/admin/clientes" element={<SuperAdminRoute><GerenciarClientes /></SuperAdminRoute>} />

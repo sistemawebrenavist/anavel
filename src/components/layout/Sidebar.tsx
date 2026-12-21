@@ -17,6 +17,7 @@ import {
   Package,
   SlidersHorizontal,
   FolderTree,
+  Coins,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { AnavelLogo } from '../ui/AnavelLogo';
@@ -39,6 +40,7 @@ export const Sidebar: React.FC = () => {
   const adminManagementLinks: SidebarLink[] = [
     { to: '/admin/provedores', label: 'Provedores & APIs', icon: Plug },
     { to: '/admin/produtos', label: 'Produtos & Custos', icon: Package },
+    { to: '/admin/tabela-precos', label: 'Tabela de Preços', icon: Coins },
     { to: '/admin/categorias', label: 'Categorias', icon: FolderTree },
     { to: '/admin/regras', label: 'Regras do Sistema', icon: SlidersHorizontal },
     { to: '/admin/clientes', label: 'Associados & Tarifas', icon: Users },

@@ -420,6 +420,46 @@ export const deleteProduct = async (req: AuthenticatedRequest, res: Response) =>
   return res.json({ success: true, message: 'Produto removido com sucesso.' });
 };
 
+/**
+ * PUT /api/admin/products/pricing-batch
+ * Atualiza em lote preço de venda, preço de reuso compartilhado, custo da integração primária e status ativo/inativo.
+ */
+export const batchUpdatePricing = async (req: AuthenticatedRequest, res: Response) => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length === 0) {
+    return res.status(400).json({ success: false, message: 'Envie ao menos um produto para atualização.' });
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const item of items) {
+      if (!item?.id) continue;
+      await tx.product.update({
+        where: { id: String(item.id) },
+        data: {
+          ...(item.salePrice !== undefined ? { salePrice: Number(item.salePrice) } : {}),
+          ...(item.sharedReusePrice !== undefined ? { sharedReusePrice: Number(item.sharedReusePrice) } : {}),
+          ...(item.isActive !== undefined ? { isActive: Boolean(item.isActive) } : {}),
+        },
+      });
+
+      if (item.primaryCost !== undefined) {
+        const primary = await tx.productIntegration.findFirst({
+          where: { productId: String(item.id) },
+          orderBy: { priority: 'asc' },
+        });
+        if (primary) {
+          await tx.productIntegration.update({
+            where: { id: primary.id },
+            data: { unitCost: Number(item.primaryCost) },
+          });
+        }
+      }
+    }
+  });
+
+  return res.json({ success: true, message: `${items.length} produto(s) atualizado(s) com sucesso.` });
+};
+
 // ============================================================================
 // CRUD DO MOTOR DE REGRAS CONFIGURÁVEIS
 // ============================================================================
