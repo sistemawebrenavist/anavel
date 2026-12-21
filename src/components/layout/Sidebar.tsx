@@ -84,7 +84,7 @@ export const Sidebar: React.FC = () => {
             {isSuperAdmin && <ShieldCheck className="w-3.5 h-3.5 mr-1 text-anavel-goldDark" />}
             {sectionTitle}
           </p>
-          <NavLink to="/dashboard" className={navClass}>
+          <NavLink to={isSuperAdmin ? '/admin/dashboard' : '/dashboard'} className={navClass}>
             <LayoutDashboard className="w-4 h-4 mr-3 shrink-0" />
             <span>Visão Geral</span>
           </NavLink>

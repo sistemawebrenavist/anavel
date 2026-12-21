@@ -37,7 +37,7 @@ export default function Login() {
     }
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
+      await login(email.trim(), password, 'ASSOCIADO');
       toast.success('Acesso liberado.');
       navigate('/dashboard', { replace: true });
     } catch (err: any) {

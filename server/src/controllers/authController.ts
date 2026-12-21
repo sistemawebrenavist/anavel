@@ -13,7 +13,7 @@ function getJwtSecret(): string {
 }
 
 export const login = async (req: Request, res: Response) => {
-  const { email, password } = req.body || {};
+  const { email, password, portal } = req.body || {};
   if (!email || !password) {
     return res.status(400).json({ success: false, message: 'Informe e-mail e senha.' });
   }
@@ -31,6 +31,20 @@ export const login = async (req: Request, res: Response) => {
   const valid = await bcrypt.compare(String(password), user.password);
   if (!valid) {
     return res.status(401).json({ success: false, message: 'Credenciais inválidas.' });
+  }
+
+  // Separação estrita entre Portal do Super Admin e Portal do Associado
+  if (portal === 'ADMIN' && !user.isSuperAdmin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Acesso restrito a administradores. Associados devem entrar em /login.',
+    });
+  }
+  if (portal === 'ASSOCIADO' && user.isSuperAdmin) {
+    return res.status(403).json({
+      success: false,
+      message: 'Esta conta pertence ao painel Super Admin. Utilize o acesso administrativo em /admin/login.',
+    });
   }
 
   await prisma.user.update({

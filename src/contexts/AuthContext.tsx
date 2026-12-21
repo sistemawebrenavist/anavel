@@ -33,7 +33,7 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, portal?: 'ADMIN' | 'ASSOCIADO') => Promise<void>;
   logout: () => void;
   refreshUser: () => Promise<void>;
 }
@@ -78,8 +78,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     refreshUser();
   }, [refreshUser]);
 
-  const login = async (email: string, password: string) => {
-    const { data } = await api.post('/api/auth/login', { email, password });
+  const login = async (email: string, password: string, portal: 'ADMIN' | 'ASSOCIADO' = 'ASSOCIADO') => {
+    const { data } = await api.post('/api/auth/login', { email, password, portal });
     if (!data?.success || !data.token) {
       throw new Error(data?.message || 'Não foi possível entrar.');
     }
@@ -89,10 +89,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
+    const wasAdmin = !!user?.isSuperAdmin;
     localStorage.removeItem('anavel_token');
     localStorage.removeItem('anavel_user');
     setUser(null);
-    window.location.href = '/login';
+    window.location.href = wasAdmin ? '/admin/login' : '/login';
   };
 
   return (

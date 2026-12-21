@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 
 import Home from './pages/Home';
 import Login from './pages/Login';
+import LoginAdmin from './pages/admin/LoginAdmin';
 import DashboardCliente from './pages/assinante/DashboardCliente';
 import CatalogoProdutos from './pages/assinante/CatalogoProdutos';
 import HubConsulta from './pages/assinante/HubConsulta';
@@ -37,14 +38,17 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    return <Navigate to={window.location.pathname.startsWith('/admin') ? '/admin/login' : '/login'} replace />;
+  }
   return <>{children}</>;
 };
 
 const SuperAdminRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, loading } = useAuth();
   if (loading) return null;
-  if (!user || !user.isSuperAdmin) return <Navigate to="/dashboard" replace />;
+  if (!user) return <Navigate to="/admin/login" replace />;
+  if (!user.isSuperAdmin) return <Navigate to="/dashboard" replace />;
   return <>{children}</>;
 };
 
@@ -54,6 +58,8 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/admin/login" element={<LoginAdmin />} />
+        <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
         <Route
           element={
@@ -64,7 +70,6 @@ export default function App() {
         >
           <Route path="/dashboard" element={<UnifiedDashboard />} />
           <Route path="/painel" element={<Navigate to="/dashboard" replace />} />
-          <Route path="/admin" element={<Navigate to="/dashboard" replace />} />
 
           {/* Portal do Associado (mesma estrutura do Renacred) */}
           <Route path="/produtos" element={<CatalogoProdutos />} />
@@ -78,7 +83,8 @@ export default function App() {
           <Route path="/docs" element={<PortalDevDocs />} />
           <Route path="/configuracoes" element={<ConfiguracoesCliente />} />
 
-          {/* Painel Admin Modular */}
+          {/* Painel Admin Modular (SuperAdmin) */}
+          <Route path="/admin/dashboard" element={<SuperAdminRoute><DashboardAdmin /></SuperAdminRoute>} />
           <Route path="/admin/provedores" element={<SuperAdminRoute><GerenciarProvedores /></SuperAdminRoute>} />
           <Route path="/admin/produtos" element={<SuperAdminRoute><GerenciarProdutos /></SuperAdminRoute>} />
           <Route path="/admin/categorias" element={<SuperAdminRoute><GerenciarCategorias /></SuperAdminRoute>} />
@@ -88,7 +94,7 @@ export default function App() {
           <Route path="/admin/configuracoes" element={<SuperAdminRoute><ConfiguracoesAdmin /></SuperAdminRoute>} />
         </Route>
 
-        <Route path="*" element={<Navigate to="/login" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );
