@@ -20,7 +20,7 @@ git fetch origin main
 git reset --hard origin/main
 git log -1 --oneline
 
-echo "[2/5] Atualizando configuracao OpenResty (api.anavel.com.br -> :3003)..."
+echo "[2/5] Atualizando configuracao OpenResty (api.anavel.com.br -> :3004)..."
 if [ -f "$APP_DIR/nginx-anavel.conf" ]; then
     cp "$APP_DIR/nginx-anavel.conf" "$NGINX_CONF_DEST"
     docker exec ic-openresty-H2ty openresty -t
@@ -39,9 +39,9 @@ echo "[4/5] Reiniciando container anavel-api..."
 docker rm -f anavel-api 2>/dev/null || true
 docker compose up -d --remove-orphans --force-recreate
 
-echo "[5/5] Validando saude da API em http://127.0.0.1:3003/health..."
+echo "[5/5] Validando saude da API em http://127.0.0.1:3004/health..."
 sleep 3
-HEALTH_RESPONSE=$(curl -s http://127.0.0.1:3003/health || echo "FAIL")
+HEALTH_RESPONSE=$(curl -s http://127.0.0.1:3004/health || echo "FAIL")
 
 if [[ "$HEALTH_RESPONSE" == *"online"* ]]; then
     echo "OK: $HEALTH_RESPONSE"

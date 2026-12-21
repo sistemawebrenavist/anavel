@@ -17,7 +17,7 @@ import apiKeyRoutes from './routes/apiKeyRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 
 const app = express();
-const PORT = Number(process.env.PORT || 3003);
+const PORT = Number(process.env.PORT || 3004);
 
 app.set('trust proxy', true);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));

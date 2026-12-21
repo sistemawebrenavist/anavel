@@ -16,8 +16,8 @@ COPY src ./src
 RUN npm run build
 
 ENV NODE_ENV=production
-ENV PORT=3003
+ENV PORT=3004
 
-EXPOSE 3003
+EXPOSE 3004
 
 CMD ["sh", "-c", "npx prisma db push --skip-generate && node dist/index.js"]
