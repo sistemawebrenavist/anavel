@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Edit2, Lock, Plug, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { BookOpen, Edit2, Lock, Plug, Plus, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { api } from '../../services/api';
 import { parseApiExample } from '../../utils/apiExampleParser';
@@ -282,8 +282,7 @@ export default function GerenciarProvedores() {
             {/* Assistente Sem Código: Colar URL ou cURL */}
             <div className="p-4 rounded-2xl bg-anavel-blueSoft/60 border border-blue-200 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-extrabold text-anavel-blueDark flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4 text-anavel-blue" />
+                <p className="text-xs font-extrabold text-anavel-blueDark">
                   Não sabe configurar GET/POST? Cole aqui uma URL ou cURL de exemplo
                 </p>
               </div>
@@ -303,7 +302,6 @@ export default function GerenciarProvedores() {
                   onClick={() => handleApplyExample()}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-[11px] font-bold shrink-0"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
                   Preencher Automaticamente
                 </button>
               </div>
@@ -418,6 +416,8 @@ export default function GerenciarProvedores() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Nome do Parâmetro/Header</label>
                   <input
                     type="text"
+                    name="provider_auth_key_name"
+                    autoComplete="off"
                     value={form.authKeyName}
                     onChange={(e) => setForm((f) => ({ ...f, authKeyName: e.target.value }))}
                     placeholder="Nome do campo de chave"
@@ -430,6 +430,8 @@ export default function GerenciarProvedores() {
                   </label>
                   <input
                     type="password"
+                    name="provider_auth_secret"
+                    autoComplete="new-password"
                     value={form.authSecret}
                     onChange={(e) => setForm((f) => ({ ...f, authSecret: e.target.value }))}
                     placeholder="Criptografado em AES-256-GCM"

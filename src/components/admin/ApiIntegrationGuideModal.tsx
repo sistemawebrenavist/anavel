@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, Copy, Sparkles, X } from 'lucide-react';
+import { BookOpen, Check, Copy, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ApiIntegrationGuideModalProps {
@@ -185,7 +185,6 @@ export const ApiIntegrationGuideModal: React.FC<ApiIntegrationGuideModalProps> =
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold"
             >
-              <Sparkles className="w-3.5 h-3.5" />
               Colar este modelo no Assistente
             </button>
           )}

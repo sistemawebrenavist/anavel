@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Database, Search, Wallet, FileCheck2, Sparkles } from 'lucide-react';
+import { ArrowRight, Database, Search, Wallet, FileCheck2, Receipt } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
 import { formatCurrency, formatDateTime } from '../../utils/masks';
@@ -98,7 +98,7 @@ export default function DashboardCliente() {
         <div className="bg-white border border-anavel-border rounded-2xl p-5">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
             <span>Total Tarifado</span>
-            <Sparkles className="w-4 h-4 text-anavel-goldDark" />
+            <Receipt className="w-4 h-4 text-anavel-goldDark" />
           </div>
           <p className="text-2xl font-extrabold text-slate-900 font-mono tabular-nums mt-2">
             {formatCurrency(summary.totalSpent)}

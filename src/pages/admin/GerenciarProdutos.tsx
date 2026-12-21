@@ -11,7 +11,6 @@ import {
   Loader2,
   Package,
   Plus,
-  Sparkles,
   Trash2,
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -448,8 +447,7 @@ export default function GerenciarProdutos() {
               {/* Assistente Sem Código: Colar URL ou cURL */}
               <div className="p-4 rounded-2xl bg-anavel-blueSoft/60 border border-blue-200 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold text-anavel-blueDark flex items-center gap-1.5">
-                    <Sparkles className="w-4 h-4 text-anavel-blue" />
+                  <p className="text-xs font-extrabold text-anavel-blueDark">
                     Preenchimento Automático (Cole uma URL ou cURL de exemplo desta consulta)
                   </p>
                   <button
@@ -474,7 +472,6 @@ export default function GerenciarProdutos() {
                     onClick={() => handleApplyExampleToIntegration()}
                     className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold shrink-0"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
                     Preencher Automaticamente
                   </button>
                 </div>
