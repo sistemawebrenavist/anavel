@@ -62,7 +62,14 @@ export default function DashboardCliente() {
             {company?.isUnlimited ? 'Ilimitado' : formatCurrency(company?.creditsBalance)}
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
-            Modalidade: {company?.accountType === 'POST_PAID' ? 'Pós-pago' : company?.accountType === 'TRIAL' ? 'Teste Grátis' : 'Pré-pago'}
+            Modalidade:{' '}
+            {company?.accountType === 'POST_PAID'
+              ? 'Pós-pago'
+              : company?.accountType === 'PRE_PAID'
+              ? 'Pré-pago'
+              : company?.accountType === 'TRIAL'
+              ? 'Teste Grátis'
+              : 'Não definida'}
           </p>
         </div>
 

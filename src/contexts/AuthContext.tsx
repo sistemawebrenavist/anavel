@@ -46,6 +46,12 @@ const AuthContext = createContext<AuthContextValue>({
   refreshUser: async () => {},
 });
 
+function normalizeUser(raw: any): AuthUser | null {
+  if (!raw) return null;
+  const isSuperAdmin = Boolean(raw.isSuperAdmin || raw.role === 'SUPER_ADMIN');
+  return { ...raw, isSuperAdmin };
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,8 +66,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const { data } = await api.get('/api/auth/me');
       if (data?.success && data.user) {
-        setUser(data.user);
-        localStorage.setItem('anavel_user', JSON.stringify(data.user));
+        const normalized = normalizeUser(data.user);
+        setUser(normalized);
+        localStorage.setItem('anavel_user', JSON.stringify(normalized));
       } else {
         setUser(null);
       }
@@ -83,9 +90,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!data?.success || !data.token) {
       throw new Error(data?.message || 'Não foi possível entrar.');
     }
+    const normalized = normalizeUser(data.user);
     localStorage.setItem('anavel_token', data.token);
-    localStorage.setItem('anavel_user', JSON.stringify(data.user));
-    setUser(data.user);
+    localStorage.setItem('anavel_user', JSON.stringify(normalized));
+    setUser(normalized);
   };
 
   const logout = () => {

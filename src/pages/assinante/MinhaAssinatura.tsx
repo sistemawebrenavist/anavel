@@ -72,10 +72,12 @@ export default function MinhaAssinatura() {
             Modalidade:{' '}
             <strong className="text-slate-700">
               {summary?.company?.accountType === 'POST_PAID'
-                ? `Pós-pago (venc. dia ${summary?.company?.billingDueDate})`
+                ? `Pós-pago${summary?.company?.billingDueDate ? ` (venc. dia ${summary.company.billingDueDate})` : ''}`
+                : summary?.company?.accountType === 'PRE_PAID'
+                ? 'Pré-pago'
                 : summary?.company?.accountType === 'TRIAL'
                 ? 'Período de Teste'
-                : 'Pré-pago'}
+                : 'Não definida'}
             </strong>
           </p>
         </div>

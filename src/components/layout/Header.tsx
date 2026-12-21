@@ -59,11 +59,11 @@ export const Header: React.FC = () => {
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Badge Financeiro de Saldo / Ciclo */}
+        {/* Badge Financeiro de Saldo / Ciclo (sem valores hardcoded quando não definido) */}
         {isSuperAdmin || company?.isUnlimited ? (
           <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-anavel-goldDark text-xs font-semibold">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Conta Matriz Ilimitada</span>
+            <span>Conta Matriz · Super Admin</span>
           </div>
         ) : company?.accountType === 'PRE_PAID' ? (
           <div className="flex items-center gap-2">
@@ -84,14 +84,14 @@ export const Header: React.FC = () => {
             <CalendarClock className="w-3.5 h-3.5" />
             <span>Período de Teste (Base Interna)</span>
           </div>
-        ) : (
+        ) : company?.accountType === 'POST_PAID' ? (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-anavel-blueSoft border border-blue-200 text-anavel-blue text-xs font-semibold font-mono tabular-nums">
             <CalendarClock className="w-3.5 h-3.5" />
             <span>
-              Pós-pago · Venc. dia {company?.billingDueDate || 10}
+              Pós-pago{company.billingDueDate ? ` · Venc. dia ${company.billingDueDate}` : ''}
             </span>
           </div>
-        )}
+        ) : null}
 
         {/* Central de Notificações Interna */}
         <div className="relative">
