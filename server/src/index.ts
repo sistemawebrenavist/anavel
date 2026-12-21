@@ -88,10 +88,14 @@ app.use((err: any, req: any, res: any, _next: any) => {
   });
 });
 
-app.listen(PORT, () => {
-  logger.info(`====================================================`);
-  logger.info(`ANAVEL API rodando na porta :${PORT}`);
-  logger.info(`API B2B Dinamica: http://localhost:${PORT}/v1/consulta/:slug`);
-  logger.info(`Webhook InfinityPay: http://localhost:${PORT}/api/webhooks/infinitypay`);
-  logger.info(`====================================================`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    logger.info(`====================================================`);
+    logger.info(`ANAVEL API rodando na porta :${PORT}`);
+    logger.info(`API B2B Dinamica: http://localhost:${PORT}/v1/consulta/:slug`);
+    logger.info(`Webhook InfinityPay: http://localhost:${PORT}/api/webhooks/infinitypay`);
+    logger.info(`====================================================`);
+  });
+}
+
+export default app;

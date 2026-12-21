@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const baseURL = import.meta.env.VITE_API_URL || '';
+const baseURL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? 'https://api.anavel.com.br' : '');
 
 export const api = axios.create({
   baseURL,
