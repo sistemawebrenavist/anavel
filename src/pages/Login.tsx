@@ -213,9 +213,9 @@ export default function Login() {
       {/* Coluna Direita: Foto Oficial da Tela de Login ANAVEL */}
       <div className="hidden lg:block flex-1 relative bg-anavel-blueDark overflow-hidden">
         <img
-          src="/foto-login.png"
+          src="/foto-login.jpg"
           alt="Associado ANAVEL consultando relatório veicular no banco de dados compartilhado"
-          className="w-full h-full object-cover object-center select-none"
+          className="w-full h-full object-cover object-top select-none"
           draggable={false}
         />
       </div>
