@@ -1,0 +1,19 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+!.env.example
+server/node_modules
+server/dist
+server/.env
+server/.env.*
+!server/.env.example
+logs
+*.log
+.DS_Store
+Thumbs.db
+/WhatsApp Image *.jpeg
+/Logo.jpeg
+/foto-login.png

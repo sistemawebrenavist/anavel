@@ -1,0 +1,499 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum AccountType {
+  PRE_PAID
+  POST_PAID
+  TRIAL
+}
+
+enum Role {
+  COMPANY_ADMIN
+  COMPANY_USER
+  SUPER_ADMIN
+}
+
+enum TransactionType {
+  RECHARGE
+  QUERY_DEBIT
+  MANUAL_ADJUSTMENT
+  INVOICE_PAYMENT
+}
+
+enum InvoiceStatus {
+  OPEN
+  CLOSED
+  PAID
+  OVERDUE
+}
+
+enum QuerySource {
+  WEB
+  API
+}
+
+enum QueryStatus {
+  COMPLETED
+  ERROR
+}
+
+enum ProviderType {
+  FETCHBRASIL
+  INFOSINISTROS
+  REST_CUSTOM
+  INTERNAL_DB
+}
+
+enum ProviderAuthType {
+  QUERY_PARAM
+  HEADER
+  BEARER
+  NONE
+}
+
+enum HttpMethod {
+  GET
+  POST
+}
+
+enum ProductInputType {
+  CPF_CNPJ
+  CPF
+  CNPJ
+  PLACA
+  CHASSI
+  RENAVAM
+  RG
+  NOME
+  CUSTOM
+}
+
+enum ProductExecutionMode {
+  ONLINE
+  OFFLINE_INTERNAL
+  HYBRID
+}
+
+enum IntegrationRole {
+  PRIMARY
+  CONTINGENCY
+  ENRICHMENT
+}
+
+enum RuleScopeType {
+  GLOBAL
+  PRODUCT
+  COMPANY
+}
+
+// ============================================================================
+// CORE B2B, AUTENTICAÇÃO & FINANCEIRO
+// ============================================================================
+
+model Company {
+  id                  String              @id @default(uuid())
+  cnpjCpf             String              @unique
+  razaoSocial         String
+  nomeFantasia        String?
+  email               String              @unique
+  telefone            String?
+  endereco            String?
+  cidade              String?
+  estado              String?
+  cep                 String?
+
+  // Modalidade de Cobrança (Pré-pago, Pós-pago ou Trial)
+  accountType         AccountType         @default(PRE_PAID)
+  creditsBalance      Decimal             @default(0) @db.Decimal(10, 2)
+  creditLimit         Decimal             @default(0) @db.Decimal(10, 2)
+  billingDueDate      Int                 @default(10)
+  trialExpiresAt      DateTime?
+  isUnlimited         Boolean             @default(false)
+
+  // Governança de Cotas & Rate Limit
+  rateLimitPerMinute  Int                 @default(60)
+  monthlyRequestLimit Int                 @default(0) // 0 = sem limite mensal
+  allowOveruse        Boolean             @default(false)
+  alertThresholdPct   Int                 @default(80)
+  isActive            Boolean             @default(true)
+
+  // Governança de Produtos e Preços Customizados (por productId ou productCode)
+  allowedProducts     String[]            @default(["ALL"])
+  customPrices        Json?               // Ex: { "VEIC-01": 8.90 }
+
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  users               User[]
+  apiKeys             ApiKey[]
+  queries             Query[]
+  transactions        CreditTransaction[]
+  payments            Payment[]
+  invoices            Invoice[]
+  notifications       Notification[]
+  rules               BusinessRule[]
+  sharedRecords       SharedQueryRecord[]
+
+  @@index([cnpjCpf])
+  @@index([email])
+  @@index([accountType])
+  @@index([isActive])
+  @@map("companies")
+}
+
+model User {
+  id            String         @id @default(uuid())
+  companyId     String
+  name          String
+  email         String         @unique
+  password      String
+  role          Role           @default(COMPANY_USER)
+  isSuperAdmin  Boolean        @default(false)
+  isActive      Boolean        @default(true)
+  lastLogin     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  queries       Query[]
+  notifications Notification[]
+
+  @@index([email])
+  @@index([companyId])
+  @@index([isSuperAdmin])
+  @@map("users")
+}
+
+model ApiKey {
+  id              String    @id @default(uuid())
+  companyId       String
+  key             String    @unique
+  name            String    @default("Chave de Integração API")
+  allowedIps      String[]  @default([])
+  allowedProducts String[]  @default(["ALL"])
+  rateLimitMin    Int       @default(60)
+  totalCalls      Int       @default(0)
+  lastUsedAt      DateTime?
+  isActive        Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company         Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  logs            ApiLog[]
+
+  @@index([key])
+  @@index([companyId])
+  @@map("api_keys")
+}
+
+model ApiLog {
+  id             String    @id @default(uuid())
+  apiKeyId       String?
+  companyId      String
+  productCode    String?
+  endpoint       String
+  method         String
+  statusCode     Int
+  responseTimeMs Int
+  ipAddress      String?
+  userAgent      String?
+  providerCost   Decimal   @default(0) @db.Decimal(10, 4)
+  creditsUsed    Decimal   @default(0) @db.Decimal(10, 2)
+  createdAt      DateTime  @default(now())
+
+  apiKey         ApiKey?   @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([apiKeyId])
+  @@index([productCode])
+  @@map("api_logs")
+}
+
+// ============================================================================
+// MOTOR MODULAR: CATEGORIAS, PROVEDORES, PRODUTOS, INTEGRAÇÕES & REGRAS
+// ============================================================================
+
+model ProductCategory {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  description String?
+  icon        String?   @default("Layers")
+  color       String?   @default("#00338D")
+  sortOrder   Int       @default(0)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+
+  @@index([isActive, sortOrder])
+  @@map("product_categories")
+}
+
+model IntegrationProvider {
+  id                  String               @id @default(uuid())
+  name                String
+  slug                String               @unique
+  type                ProviderType         @default(REST_CUSTOM)
+  baseUrl             String
+  httpMethod          HttpMethod           @default(GET)
+  authType            ProviderAuthType     @default(QUERY_PARAM)
+  authKeyName         String?              @default("token")
+  authSecretEncrypted String?              // Criptografado com AES-256-GCM
+  authSecretHint      String?              // Últimos 4 chars para exibição no Admin
+  defaultHeaders      Json?                // Ex: { "Accept": "application/json" }
+  defaultParams       Json?                // Parâmetros fixos adicionais
+  timeoutMs           Int                  @default(25000)
+  isActive            Boolean              @default(true)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  productIntegrations ProductIntegration[]
+
+  @@index([isActive])
+  @@map("integration_providers")
+}
+
+model Product {
+  id               String               @id @default(uuid())
+  categoryId       String?
+  code             String               @unique
+  slug             String               @unique
+  slugAliases      String[]             @default([])
+  name             String
+  description      String?
+  features         String[]             @default([])
+  inputType        ProductInputType     @default(PLACA)
+  executionMode    ProductExecutionMode @default(HYBRID)
+  salePrice        Decimal              @default(0) @db.Decimal(10, 2)
+  sharedReusePrice Decimal              @default(0) @db.Decimal(10, 2)
+  displayTemplate  String               @default("UNIVERSAL")
+  // Estrutura: { selectedFields: [{ key, sourcePath, label, section, order, showInWeb, showInApi }], hideNulls: true }
+  displayConfig    Json?
+  isActive         Boolean              @default(true)
+  sortOrder        Int                  @default(0)
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  category         ProductCategory?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  integrations     ProductIntegration[]
+  rules            BusinessRule[]
+  queries          Query[]
+  sharedRecords    SharedQueryRecord[]
+
+  @@index([isActive, sortOrder])
+  @@index([categoryId])
+  @@map("products")
+}
+
+model ProductIntegration {
+  id               String              @id @default(uuid())
+  productId        String
+  providerId       String
+  priority         Int                 @default(1) // 1 = Primária, 2+ = Contingências
+  role             IntegrationRole     @default(PRIMARY)
+  endpointPath     String?             @default("")
+  queryParamName   String              @default("query")
+  extraParams      Json?               // Ex: { "api": "renavam_ocorrencia" }
+  unitCost         Decimal             @default(0) @db.Decimal(10, 4)
+  successCheckPath String?             // Ex: "api_central.success"
+  responseDataPath String?             // Ex: "dados" ou "" para raiz
+  // Mapa de normalização de contingência: { "targetFieldKey": "source.json.path" }
+  fieldMapping     Json?
+  isActive         Boolean             @default(true)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  product          Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  provider         IntegrationProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  queries          Query[]
+
+  @@index([productId, priority])
+  @@index([providerId])
+  @@map("product_integrations")
+}
+
+model BusinessRule {
+  id          String        @id @default(uuid())
+  ruleKey     String        // SHARED_DATABASE_CACHE, SINGLE_FLIGHT_DEDUP, PROVIDER_FAILURE_POLICY, etc.
+  name        String
+  description String?
+  scopeType   RuleScopeType @default(GLOBAL)
+  productId   String?
+  companyId   String?
+  isEnabled   Boolean       @default(true)
+  config      Json          // Parâmetros tipados da regra
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  product     Product?      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  company     Company?      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([ruleKey, scopeType])
+  @@index([productId])
+  @@index([companyId])
+  @@map("business_rules")
+}
+
+// ============================================================================
+// BANCO DE DADOS COMPARTILHADO & HISTÓRICO DE CONSULTAS
+// ============================================================================
+
+model SharedQueryRecord {
+  id              String    @id @default(uuid())
+  productId       String
+  productCode     String
+  normalizedKey   String
+  alternateKeys   String[]  @default([]) // Variações Placa Mercosul <-> Antiga
+  payload         Json
+  originCompanyId String?
+  originCity      String?
+  originState     String?
+  providerCost    Decimal   @default(0) @db.Decimal(10, 4)
+  consultedAt     DateTime  @default(now())
+  expiresAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  originCompany   Company?  @relation(fields: [originCompanyId], references: [id], onDelete: SetNull)
+
+  @@unique([productId, normalizedKey])
+  @@index([productCode, normalizedKey])
+  @@index([expiresAt])
+  @@map("shared_query_records")
+}
+
+model Query {
+  id                 String              @id @default(uuid())
+  companyId          String
+  userId             String?
+  productId          String?
+  productCode        String
+  integrationId      String?             // Uso exclusivo SuperAdmin / auditoria
+  identifier         String
+  source             QuerySource         @default(WEB)
+  executionMode      ProductExecutionMode @default(ONLINE)
+  status             QueryStatus         @default(COMPLETED)
+  providerCost       Decimal             @default(0) @db.Decimal(10, 4) // Custo real da fonte (sigiloso)
+  cost               Decimal             @default(0) @db.Decimal(10, 2) // Valor tarifado do associado
+  reusedFromSharedDb Boolean             @default(false)
+  sharedOriginCity   String?
+  sharedOriginState  String?
+  sharedOriginDate   DateTime?
+  pericialHash       String?             @unique
+  processingTimeMs   Int?
+  ipAddress          String?
+  requestData        Json?
+  resultData         Json?               // Payload projetado + sanitizado para o cliente
+  rawAuditData       Json?               // Payload completo (restrito ao SuperAdmin)
+  errorData          Json?
+  createdAt          DateTime            @default(now())
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user               User?               @relation(fields: [userId], references: [id], onDelete: SetNull)
+  product            Product?            @relation(fields: [productId], references: [id], onDelete: SetNull)
+  integration        ProductIntegration? @relation(fields: [integrationId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([productId])
+  @@index([productCode])
+  @@index([identifier])
+  @@index([status])
+  @@index([reusedFromSharedDb])
+  @@map("queries")
+}
+
+// ============================================================================
+// TRANSAÇÕES, PAGAMENTOS INFINITYPAY, FATURAS & NOTIFICAÇÕES
+// ============================================================================
+
+model CreditTransaction {
+  id             String          @id @default(uuid())
+  companyId      String
+  type           TransactionType
+  amount         Decimal         @db.Decimal(10, 2)
+  balance        Decimal         @db.Decimal(10, 2)
+  description    String
+  relatedQueryId String?
+  createdAt      DateTime        @default(now())
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+  @@index([type])
+  @@map("credit_transactions")
+}
+
+model Payment {
+  id             String    @id @default(uuid())
+  companyId      String
+  orderNsu       String    @unique // Prefixo obrigatório ANV-...
+  transactionNsu String?
+  amount         Decimal   @db.Decimal(10, 2)
+  paidAmount     Decimal?  @db.Decimal(10, 2)
+  status         String    @default("PENDING") // PENDING, PAID, CANCELLED
+  checkoutUrl    String?
+  captureMethod  String?   // pix, credit_card
+  invoiceId      String?   // Se o pagamento quitar uma fatura pós-paga
+  paidAt         DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@index([orderNsu])
+  @@index([status])
+  @@map("payments")
+}
+
+model Invoice {
+  id           String        @id @default(uuid())
+  companyId    String
+  cycleStart   DateTime
+  cycleEnd     DateTime
+  dueDate      DateTime
+  totalQueries Int           @default(0)
+  totalAmount  Decimal       @db.Decimal(10, 2)
+  status       InvoiceStatus @default(OPEN)
+  checkoutUrl  String?
+  paidAt       DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([dueDate])
+  @@map("invoices")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  companyId String
+  userId    String?
+  title     String
+  message   String
+  type      String   @default("info") // info, warning, success, error
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, isRead, createdAt])
+  @@map("notifications")
+}

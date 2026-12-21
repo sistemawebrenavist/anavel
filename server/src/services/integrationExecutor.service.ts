@@ -1,0 +1,260 @@
+import axios from 'axios';
+import { IntegrationProvider, ProductIntegration } from '@prisma/client';
+import { decryptSecret } from './crypto.service';
+import { assertSafeExternalUrl } from './ssrfGuard.service';
+import { extractDetectedFields, getByPath, sanitizeWhitelabel } from './normalizer.service';
+import { logger } from '../utils/logger';
+
+export interface IntegrationWithProvider extends ProductIntegration {
+  provider: IntegrationProvider;
+}
+
+export interface ExecutionAttempt {
+  integrationId: string;
+  providerId: string;
+  priority: number;
+  success: boolean;
+  durationMs: number;
+  error?: string;
+}
+
+export interface ExecutionResult {
+  rawData: any;
+  extractedData: any;
+  usedIntegration: IntegrationWithProvider;
+  providerCost: number;
+  attempts: ExecutionAttempt[];
+}
+
+export type HttpFetcher = (config: {
+  url: string;
+  method: 'GET' | 'POST';
+  headers: Record<string, string>;
+  params: Record<string, any>;
+  data?: any;
+  timeout: number;
+}) => Promise<{ status: number; data: any }>;
+
+const defaultHttpFetcher: HttpFetcher = async (cfg) => {
+  const res = await axios.request({
+    url: cfg.url,
+    method: cfg.method,
+    headers: cfg.headers,
+    params: cfg.method === 'GET' ? cfg.params : undefined,
+    data: cfg.method === 'POST' ? cfg.data : undefined,
+    timeout: cfg.timeout,
+    validateStatus: () => true,
+  });
+  return { status: res.status, data: res.data };
+};
+
+export function buildProviderRequest(
+  provider: Pick<
+    IntegrationProvider,
+    'baseUrl' | 'httpMethod' | 'authType' | 'authKeyName' | 'authSecretEncrypted' | 'defaultHeaders' | 'defaultParams' | 'timeoutMs'
+  >,
+  integration: Pick<ProductIntegration, 'endpointPath' | 'queryParamName' | 'extraParams'>,
+  queryValue: string,
+  plainSecretOverride?: string
+): {
+  url: string;
+  method: 'GET' | 'POST';
+  headers: Record<string, string>;
+  params: Record<string, any>;
+  data?: any;
+  timeout: number;
+} {
+  const base = provider.baseUrl.replace(/\/+$/, '');
+  const ep = (integration.endpointPath || '').trim();
+  const url = ep
+    ? ep.startsWith('http://') || ep.startsWith('https://')
+      ? ep
+      : `${base}/${ep.replace(/^\/+/, '')}`
+    : base;
+
+  const secret =
+    plainSecretOverride !== undefined
+      ? plainSecretOverride
+      : provider.authSecretEncrypted
+      ? decryptSecret(provider.authSecretEncrypted)
+      : '';
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    ...((provider.defaultHeaders as Record<string, string>) || {}),
+  };
+
+  const mergedParams: Record<string, any> = {
+    ...((provider.defaultParams as Record<string, any>) || {}),
+    ...((integration.extraParams as Record<string, any>) || {}),
+    [integration.queryParamName || 'query']: queryValue,
+  };
+
+  if (secret) {
+    if (provider.authType === 'QUERY_PARAM') {
+      mergedParams[provider.authKeyName || 'token'] = secret;
+    } else if (provider.authType === 'HEADER') {
+      headers[provider.authKeyName || 'x-api-key'] = secret;
+    } else if (provider.authType === 'BEARER') {
+      headers.Authorization = `Bearer ${secret}`;
+    }
+  }
+
+  const method = provider.httpMethod === 'POST' ? 'POST' : 'GET';
+  return {
+    url,
+    method,
+    headers,
+    params: method === 'GET' ? mergedParams : {},
+    data: method === 'POST' ? mergedParams : undefined,
+    timeout: provider.timeoutMs || 25000,
+  };
+}
+
+function isPayloadFailure(data: any, successCheckPath?: string | null, failOnSuccessFalse = true): boolean {
+  if (data === null || data === undefined) return true;
+  if (typeof data !== 'object') return false;
+
+  if (successCheckPath && successCheckPath.trim()) {
+    const val = getByPath(data, successCheckPath.trim());
+    if (val === false || val === 'false' || val === 0) return true;
+  }
+
+  if (failOnSuccessFalse) {
+    if (data.api_central?.success === false) return true;
+    if (data.success === false || data.sucesso === false) return true;
+  }
+
+  return false;
+}
+
+export class IntegrationExecutorService {
+  /**
+   * Executa a cadeia ordenada de integrações (Primária -> Contingências 2..N).
+   * Se todas falharem, lança erro padronizado com isProviderUnavailable=true (zero cobrança).
+   */
+  public async executeChain(
+    integrations: IntegrationWithProvider[],
+    queryValue: string,
+    options?: { failOnSuccessFalse?: boolean; fetcher?: HttpFetcher }
+  ): Promise<ExecutionResult> {
+    const ordered = [...integrations]
+      .filter((i) => i.isActive && i.provider?.isActive)
+      .sort((a, b) => a.priority - b.priority);
+
+    if (ordered.length === 0) {
+      const err: any = new Error('Serviço temporariamente indisponível. Nenhuma integração ativa configurada.');
+      err.isProviderUnavailable = true;
+      err.statusCode = 503;
+      throw err;
+    }
+
+    const fetcher = options?.fetcher || defaultHttpFetcher;
+    const failOnSuccessFalse = options?.failOnSuccessFalse !== false;
+    const attempts: ExecutionAttempt[] = [];
+
+    for (const integration of ordered) {
+      const started = Date.now();
+      try {
+        const reqCfg = buildProviderRequest(integration.provider, integration, queryValue);
+        await assertSafeExternalUrl(reqCfg.url);
+
+        const res = await fetcher(reqCfg);
+        const durationMs = Date.now() - started;
+
+        if (res.status < 200 || res.status >= 300) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        if (isPayloadFailure(res.data, integration.successCheckPath, failOnSuccessFalse)) {
+          throw new Error('Retorno sinalizou falha na origem');
+        }
+
+        const extractedData = integration.responseDataPath
+          ? getByPath(res.data, integration.responseDataPath)
+          : res.data;
+
+        attempts.push({
+          integrationId: integration.id,
+          providerId: integration.providerId,
+          priority: integration.priority,
+          success: true,
+          durationMs,
+        });
+
+        return {
+          rawData: res.data,
+          extractedData,
+          usedIntegration: integration,
+          providerCost: Number(integration.unitCost || 0),
+          attempts,
+        };
+      } catch (err: any) {
+        const durationMs = Date.now() - started;
+        logger.warn(
+          `[INTEGRATION EXECUTOR] Prioridade ${integration.priority} falhou (${durationMs}ms): ${err.message}`
+        );
+        attempts.push({
+          integrationId: integration.id,
+          providerId: integration.providerId,
+          priority: integration.priority,
+          success: false,
+          durationMs,
+          error: err.message,
+        });
+      }
+    }
+
+    // Erro 100% whitelabel para o cliente (sem nomes de fontes nem URLs)
+    const finalErr: any = new Error(
+      'Serviço temporariamente indisponível. Nenhuma cobrança foi efetuada; tente novamente em instantes.'
+    );
+    finalErr.isProviderUnavailable = true;
+    finalErr.statusCode = 503;
+    finalErr.attempts = attempts;
+    throw finalErr;
+  }
+
+  /**
+   * Probe para o Wizard de Produto (Admin): testa a fonte real e extrai automaticamente
+   * a árvore de campos para o Seletor Visual de Parâmetros.
+   */
+  public async probeIntegration(params: {
+    provider: IntegrationProvider;
+    endpointPath?: string;
+    queryParamName?: string;
+    extraParams?: Record<string, any>;
+    responseDataPath?: string;
+    successCheckPath?: string;
+    testQuery: string;
+  }) {
+    const started = Date.now();
+    const reqCfg = buildProviderRequest(
+      params.provider,
+      {
+        endpointPath: params.endpointPath || '',
+        queryParamName: params.queryParamName || 'query',
+        extraParams: params.extraParams || {},
+      },
+      params.testQuery
+    );
+
+    await assertSafeExternalUrl(reqCfg.url);
+    const res = await defaultHttpFetcher(reqCfg);
+    const durationMs = Date.now() - started;
+
+    const extracted = params.responseDataPath ? getByPath(res.data, params.responseDataPath) : res.data;
+    const sanitizedPreview = sanitizeWhitelabel(extracted, { stripNulls: false });
+    const detectedFields = extractDetectedFields(sanitizedPreview);
+
+    return {
+      httpStatus: res.status,
+      durationMs,
+      success: res.status >= 200 && res.status < 300 && !isPayloadFailure(res.data, params.successCheckPath, true),
+      detectedFields,
+      samplePreview: sanitizedPreview,
+    };
+  }
+}
+
+export const integrationExecutor = new IntegrationExecutorService();
