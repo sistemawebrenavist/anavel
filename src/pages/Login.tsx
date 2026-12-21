@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, Lock, LogIn, User, UserPlus, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
@@ -186,15 +186,14 @@ export default function Login() {
             <div className="h-px flex-1 bg-slate-200" />
           </div>
 
-          {/* Botão Criar conta grátis */}
-          <button
-            type="button"
-            onClick={() => setShowTrialModal(true)}
+          {/* Botão Criar conta grátis -> /registro (com identificação automática de CNPJ) */}
+          <Link
+            to="/registro"
             className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-6 rounded-full border-2 border-anavel-blueDark/80 text-anavel-blueDark hover:bg-anavel-blueSoft text-sm font-bold transition-colors"
           >
             <UserPlus className="w-4 h-4" />
             <span>Criar conta grátis</span>
-          </button>
+          </Link>
         </div>
 
         {/* Onda Tricolor ANAVEL no Rodapé */}

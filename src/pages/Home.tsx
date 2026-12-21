@@ -137,7 +137,7 @@ export default function Home() {
               <span>Área do Associado</span>
             </Link>
             <Link
-              to="/login"
+              to="/registro"
               className="inline-flex items-center justify-center px-5 py-2.5 rounded-full bg-gradient-to-b from-[#169C43] to-[#006B31] hover:from-[#18AE4B] hover:to-[#007B38] text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
             >
               Associe-se à ANAVEL
@@ -207,7 +207,7 @@ export default function Home() {
 
           <div className="flex-1 flex flex-col items-center justify-end lg:min-h-[470px] pt-4 lg:pt-0">
             <Link
-              to="/login"
+              to="/registro"
               className="group inline-flex items-center gap-3 px-6 py-3 rounded-full bg-gradient-to-b from-[#23B34C] to-[#00742F] hover:from-[#28C755] hover:to-[#00843D] border-2 border-white/90 text-white shadow-2xl transition-transform hover:scale-[1.02]"
             >
               <CalendarDays className="w-7 h-7 text-white shrink-0" />

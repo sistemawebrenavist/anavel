@@ -1,8 +1,10 @@
 import { Request, Response } from 'express';
+import axios from 'axios';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/database';
 import { AuthenticatedRequest } from '../middlewares/authMiddleware';
+import { isValidCnpj } from '../utils/validators';
 
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET;
@@ -165,15 +167,132 @@ export const updateProfile = async (req: AuthenticatedRequest, res: Response) =>
   return res.json({ success: true, message: 'Dados atualizados com sucesso.' });
 };
 
+const AUTOMOTIVE_CNAE_PREFIXES = [
+  '45111', // Comércio de automóveis novos/usados/caminhões
+  '45129', // Representantes/intermediação de veículos
+  '45412', // Comércio de motocicletas
+  '77110', // Locação de automóveis
+  '71201', // Vistoria / ECV
+  '651',   // Seguradoras
+  '66223', // Corretoras de seguros
+];
+
+function isAutomotiveCnae(codes: string[]): boolean {
+  return codes.some((raw) => {
+    const clean = String(raw || '').replace(/\D/g, '');
+    return AUTOMOTIVE_CNAE_PREFIXES.some((prefix) => clean.startsWith(prefix));
+  });
+}
+
+/**
+ * GET /api/auth/cnpj/:cnpj
+ * Consulta pública de CNPJ para pré-preenchimento do cadastro grátis (ReceitaWS -> fallback BrasilAPI)
+ */
+export const lookupCnpjPublic = async (req: Request, res: Response) => {
+  const cnpj = String(req.params.cnpj || '').replace(/\D/g, '');
+  if (!isValidCnpj(cnpj)) {
+    return res.status(400).json({ success: false, message: 'CNPJ inválido. Verifique os 14 dígitos.' });
+  }
+
+  let data: any = null;
+  let source: 'receitaws' | 'brasilapi' = 'receitaws';
+
+  try {
+    const r = await axios.get(`https://www.receitaws.com.br/v1/cnpj/${cnpj}`, { timeout: 9000 });
+    if (r.data && r.data.status !== 'ERROR' && (r.data.nome || r.data.razao_social)) {
+      data = r.data;
+    }
+  } catch {
+    // Fallback BrasilAPI abaixo
+  }
+
+  if (!data) {
+    try {
+      source = 'brasilapi';
+      const r = await axios.get(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, { timeout: 9000 });
+      if (r.data && r.data.razao_social) {
+        data = r.data;
+      }
+    } catch {
+      // Ambos indisponíveis
+    }
+  }
+
+  if (!data) {
+    return res.status(404).json({
+      success: false,
+      message: 'Não foi possível localizar os dados deste CNPJ no momento. Tente novamente em instantes.',
+    });
+  }
+
+  const razaoSocial = String(data.nome || data.razao_social || '').trim();
+  const nomeFantasia = String(data.fantasia || data.nome_fantasia || razaoSocial).trim();
+  const primaryCnaeCode = String(
+    data.atividade_principal?.[0]?.code || data.cnae_fiscal || ''
+  ).replace(/\D/g, '');
+  const primaryCnaeText = String(
+    data.atividade_principal?.[0]?.text || data.cnae_fiscal_descricao || ''
+  ).trim();
+
+  const secondaryCodes: string[] = Array.isArray(data.atividades_secundarias)
+    ? data.atividades_secundarias.map((a: any) => String(a.code || a.codigo || ''))
+    : Array.isArray(data.cnaes_secundarios)
+    ? data.cnaes_secundarios.map((a: any) => String(a.codigo || ''))
+    : [];
+
+  const elegivelAutoAprovacao = isAutomotiveCnae([primaryCnaeCode, ...secondaryCodes]);
+  const cidade = String(data.municipio || '').trim();
+  const estado = String(data.uf || '').trim().toUpperCase().slice(0, 2);
+  const telefone = String(data.telefone || data.ddd_telefone_1 || '').trim();
+  const situacao = String(data.situacao || data.descricao_situacao_cadastral || 'ATIVA').trim();
+
+  return res.json({
+    success: true,
+    source,
+    data: {
+      cnpj,
+      razaoSocial,
+      nomeFantasia,
+      cnae: primaryCnaeCode,
+      cnaeDescricao: primaryCnaeText,
+      cidade,
+      estado,
+      telefone,
+      situacao,
+      elegivelAutoAprovacao,
+    },
+  });
+};
+
 export const registerTrial = async (req: Request, res: Response) => {
-  const { name, email, password, razaoSocial, cnpjCpf, telefone, cidade, estado } = req.body || {};
+  const {
+    name,
+    email,
+    password,
+    razaoSocial,
+    nomeFantasia,
+    cnpjCpf,
+    telefone,
+    cidade,
+    estado,
+    elegivelAutoAprovacao,
+  } = req.body || {};
+
   const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanDoc = String(cnpjCpf || '').replace(/\D/g, '');
+  const autoApproved = elegivelAutoAprovacao !== false;
 
-  if (!name || !cleanEmail || !password || String(password).length < 8 || !razaoSocial || cleanDoc.length < 11) {
+  if (!cleanEmail || !razaoSocial || cleanDoc.length < 11) {
     return res.status(400).json({
       success: false,
-      message: 'Preencha nome, razão social, CPF/CNPJ válido, e-mail e senha (mínimo 8 caracteres).',
+      message: 'Preencha CNPJ válido, razão social e e-mail corporativo.',
+    });
+  }
+
+  if (autoApproved && (!password || String(password).length < 6)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Crie uma senha com pelo menos 6 caracteres.',
     });
   }
 
@@ -184,17 +303,18 @@ export const registerTrial = async (req: Request, res: Response) => {
 
   const existingCompany = await prisma.company.findUnique({ where: { cnpjCpf: cleanDoc } });
   if (existingCompany) {
-    return res.status(409).json({ success: false, message: 'Já existe uma empresa cadastrada com este CPF/CNPJ.' });
+    return res.status(409).json({ success: false, message: 'Já existe uma empresa cadastrada com este CNPJ.' });
   }
 
-  const passwordHash = await bcrypt.hash(String(password), 10);
+  const rawPass = autoApproved ? String(password) : `ANV_PENDING_${Date.now()}_${Math.random()}`;
+  const passwordHash = await bcrypt.hash(rawPass, 10);
   const trialExpiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
 
   const company = await prisma.company.create({
     data: {
       cnpjCpf: cleanDoc,
       razaoSocial: String(razaoSocial).trim(),
-      nomeFantasia: String(razaoSocial).trim(),
+      nomeFantasia: String(nomeFantasia || razaoSocial).trim(),
       email: cleanEmail,
       telefone: telefone ? String(telefone).trim() : null,
       cidade: cidade ? String(cidade).trim() : null,
@@ -203,53 +323,28 @@ export const registerTrial = async (req: Request, res: Response) => {
       trialExpiresAt,
       creditsBalance: 0,
       creditLimit: 0,
+      isActive: autoApproved,
       allowedProducts: ['ALL'],
       users: {
         create: {
-          name: String(name).trim(),
+          name: String(name || String(razaoSocial).split(' ')[0]).trim(),
           email: cleanEmail,
           password: passwordHash,
           role: 'COMPANY_ADMIN',
           isSuperAdmin: false,
+          isActive: autoApproved,
         },
       },
     },
     include: { users: true },
   });
 
-  const createdUser = company.users[0];
-  const token = jwt.sign(
-    { userId: createdUser.id, companyId: company.id, isSuperAdmin: false },
-    getJwtSecret(),
-    { expiresIn: (process.env.JWT_EXPIRES_IN || '7d') as any }
-  );
-
   return res.status(201).json({
     success: true,
-    token,
-    message: 'Conta teste criada com sucesso! Você tem 3 dias grátis para consultar a base interna.',
-    user: {
-      id: createdUser.id,
-      name: createdUser.name,
-      email: createdUser.email,
-      role: createdUser.role,
-      isSuperAdmin: false,
-      companyId: company.id,
-      company: {
-        id: company.id,
-        razaoSocial: company.razaoSocial,
-        nomeFantasia: company.nomeFantasia,
-        cnpjCpf: company.cnpjCpf,
-        cidade: company.cidade,
-        estado: company.estado,
-        accountType: company.accountType,
-        creditsBalance: 0,
-        creditLimit: 0,
-        billingDueDate: company.billingDueDate,
-        trialExpiresAt: company.trialExpiresAt,
-        isUnlimited: false,
-        allowedProducts: company.allowedProducts,
-      },
-    },
+    aprovadoAutomaticamente: autoApproved,
+    message: autoApproved
+      ? 'Conta criada e ativada com sucesso! Você tem 3 dias grátis para consultar a base interna.'
+      : 'Solicitação recebida! Nossa equipe validará seu CNPJ em até 24 horas.',
+    companyId: company.id,
   });
 };

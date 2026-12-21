@@ -5,6 +5,7 @@ import { AppLayout } from './components/layout/AppLayout';
 
 import Home from './pages/Home';
 import Login from './pages/Login';
+import Registro from './pages/Registro';
 import NotFound from './pages/NotFound';
 import LoginAdmin from './pages/admin/LoginAdmin';
 import DashboardCliente from './pages/assinante/DashboardCliente';
@@ -59,6 +60,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/registro" element={<Registro />} />
         <Route path="/admin/login" element={<LoginAdmin />} />
         <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
 
