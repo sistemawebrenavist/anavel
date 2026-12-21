@@ -9,6 +9,9 @@ import { AuthenticatedRequest } from '../middlewares/authMiddleware';
  * Métricas gerenciais exclusivas do SuperAdmin (Receita, Custo Real de Fontes, Margem e Economia do Banco Compartilhado)
  */
 export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Response) => {
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
   const last30Days = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
 
   const [
@@ -17,6 +20,8 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
     totalProducts,
     totalProviders,
     totalSharedRecords,
+    queriesToday,
+    queriesMonth,
     queriesAgg,
     reusedCount,
     recentQueries,
@@ -26,6 +31,8 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
     prisma.product.count(),
     prisma.integrationProvider.count(),
     prisma.sharedQueryRecord.count(),
+    prisma.query.count({ where: { status: QueryStatus.COMPLETED, createdAt: { gte: startOfToday } } }),
+    prisma.query.count({ where: { status: QueryStatus.COMPLETED, createdAt: { gte: startOfMonth } } }),
     prisma.query.aggregate({
       where: { status: QueryStatus.COMPLETED, createdAt: { gte: last30Days } },
       _count: { id: true },
@@ -35,7 +42,7 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
       where: { status: QueryStatus.COMPLETED, reusedFromSharedDb: true, createdAt: { gte: last30Days } },
     }),
     prisma.query.findMany({
-      take: 15,
+      take: 20,
       orderBy: { createdAt: 'desc' },
       select: {
         id: true,
@@ -48,7 +55,8 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
         reusedFromSharedDb: true,
         processingTimeMs: true,
         createdAt: true,
-        company: { select: { razaoSocial: true, cidade: true, estado: true } },
+        product: { select: { name: true } },
+        company: { select: { razaoSocial: true, cnpjCpf: true, accountType: true, cidade: true, estado: true } },
       },
     }),
   ]);
@@ -67,6 +75,8 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
       totalProducts,
       totalProviders,
       totalSharedRecords,
+      queriesToday,
+      queriesMonth,
       totalQueries30d,
       reusedQueries30d: reusedCount,
       reuseRatePct,
@@ -250,6 +260,17 @@ export const adjustCompanyCredits = async (req: AuthenticatedRequest, res: Respo
     success: true,
     creditsBalance: Number(updated.creditsBalance),
   });
+};
+
+export const deleteCompany = async (req: AuthenticatedRequest, res: Response) => {
+  const { id } = req.params;
+  const company = await prisma.company.findUnique({ where: { id } });
+  if (!company) return res.status(404).json({ success: false, message: 'Associado não encontrado.' });
+  if (company.isUnlimited) {
+    return res.status(400).json({ success: false, message: 'A conta Matriz não pode ser excluída.' });
+  }
+  await prisma.company.delete({ where: { id } });
+  return res.json({ success: true, message: 'Associado excluído com sucesso.' });
 };
 
 export const listApiLogsAdmin = async (req: AuthenticatedRequest, res: Response) => {

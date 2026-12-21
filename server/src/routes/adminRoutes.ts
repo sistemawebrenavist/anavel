@@ -22,6 +22,7 @@ import {
 import {
   adjustCompanyCredits,
   createCompanyWithAdmin,
+  deleteCompany,
   getAdminDashboard,
   listApiLogsAdmin,
   listCompanies,
@@ -62,6 +63,7 @@ router.delete('/rules/:id', deleteRule);
 router.get('/companies', listCompanies);
 router.post('/companies', createCompanyWithAdmin);
 router.put('/companies/:id', updateCompany);
+router.delete('/companies/:id', deleteCompany);
 router.post('/companies/:id/credits', adjustCompanyCredits);
 
 // Auditoria de Logs API B2B
