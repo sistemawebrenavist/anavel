@@ -19,7 +19,8 @@ const GUIDE_TABS = [
       'Copie a URL de exemplo da consulta desejada na sua documentação da FetchBrasil.',
       'Cole no campo "Preenchimento Automático" e substitua <SEU_TOKEN> pelo seu token real.',
       'Clique em "Preencher Automaticamente" — o sistema separa URL Base, Token e Parâmetros extras sozinho.',
-      'No Wizard de Produto, informe uma placa/CPF real e clique em "Testar e Carregar Resultado" para escolher os campos no JSON formatado.',
+      'No Wizard de Produto, informe uma placa/CPF real e clique em "Testar e Carregar JSON" para escolher os campos no JSON formatado.',
+      'Dica de Contingência: se o endpoint historico_proprietario responder HTTP 503, adicione uma Contingência com o parâmetro extra combaseem = gravame.',
     ],
     example:
       'https://api.fetchbrasil.pro/?token=<SEU_TOKEN>&api=placa_serpro&placa=<PLACA>',

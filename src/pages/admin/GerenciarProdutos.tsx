@@ -107,6 +107,15 @@ export default function GerenciarProdutos() {
     requestedUrlMasked?: string;
     apiErrorMessage?: string | null;
     rawTextPreview?: string | null;
+    usedPriority?: number;
+    attemptsSummary?: Array<{
+      priority: number;
+      providerName: string;
+      httpStatus: number;
+      durationMs: number;
+      success: boolean;
+      error?: string | null;
+    }>;
   } | null>(null);
   const [showPasteJson, setShowPasteJson] = useState(false);
   const [pasteJsonText, setPasteJsonText] = useState('');
@@ -263,28 +272,26 @@ export default function GerenciarProdutos() {
     }
   };
 
-  const handleProbe = async (idx: number) => {
-    let intg = integrations[idx];
+  const handleProbe = async (singleIdx?: number) => {
+    let workingIntegrations = [...integrations];
     let effectiveTestQuery = testQuery.trim();
 
     // Se o usuário colou/editou a URL de exemplo na caixa superior mas não preencheu o campo Dado de Teste,
     // extrai automaticamente da URL antes de validar!
-    if ((!effectiveTestQuery || !intg.providerId) && exampleInput.trim()) {
+    if ((!effectiveTestQuery || !workingIntegrations[0]?.providerId) && exampleInput.trim()) {
       try {
         const parsed = parseApiExample(exampleInput.trim());
         if (!effectiveTestQuery && parsed.sampleQueryValue) {
           effectiveTestQuery = parsed.sampleQueryValue.toUpperCase();
           setTestQuery(effectiveTestQuery);
         }
-        if (!intg.providerId) {
+        if (!workingIntegrations[0]?.providerId) {
           const matched = providers.find(
             (p) => p.baseUrl && p.baseUrl.replace(/\/+$/, '').toLowerCase() === parsed.baseUrl.toLowerCase()
           );
           if (matched) {
-            intg = { ...intg, providerId: matched.id };
-            setIntegrations((prev) =>
-              prev.map((item, i) => (i === idx ? { ...item, providerId: matched.id } : item))
-            );
+            workingIntegrations[0] = { ...workingIntegrations[0], providerId: matched.id };
+            setIntegrations(workingIntegrations);
           }
         }
       } catch {
@@ -292,7 +299,12 @@ export default function GerenciarProdutos() {
       }
     }
 
-    if (!intg.providerId) {
+    const targets =
+      singleIdx !== undefined
+        ? [workingIntegrations[singleIdx]].filter(Boolean)
+        : workingIntegrations.filter((i) => i.providerId);
+
+    if (targets.length === 0 || !targets[0]?.providerId) {
       toast.error('Selecione um Provedor antes de testar.');
       return;
     }
@@ -304,15 +316,31 @@ export default function GerenciarProdutos() {
 
     setProbing(true);
     try {
-      const { data } = await api.post('/api/admin/products/probe', {
-        providerId: intg.providerId,
-        endpointPath: intg.endpointPath,
-        queryParamName: intg.queryParamName || 'query',
-        extraParams: rowsToObject(intg.extraParamsRows),
-        responseDataPath: intg.responseDataPath,
-        successCheckPath: intg.successCheckPath,
-        testQuery: effectiveTestQuery.toUpperCase(),
-      });
+      const payload =
+        singleIdx !== undefined
+          ? {
+              providerId: targets[0].providerId,
+              endpointPath: targets[0].endpointPath,
+              queryParamName: targets[0].queryParamName || 'query',
+              extraParams: rowsToObject(targets[0].extraParamsRows),
+              responseDataPath: targets[0].responseDataPath,
+              successCheckPath: targets[0].successCheckPath,
+              testQuery: effectiveTestQuery.toUpperCase(),
+            }
+          : {
+              testQuery: effectiveTestQuery.toUpperCase(),
+              integrations: targets.map((item, idx) => ({
+                priority: idx + 1,
+                providerId: item.providerId,
+                endpointPath: item.endpointPath,
+                queryParamName: item.queryParamName || 'query',
+                extraParams: rowsToObject(item.extraParamsRows),
+                responseDataPath: item.responseDataPath,
+                successCheckPath: item.successCheckPath,
+              })),
+            };
+
+      const { data } = await api.post('/api/admin/products/probe', payload);
       if (data?.success && data.probe) {
         setProbeSample(data.probe.samplePreview);
         setProbeRaw(data.probe.rawPreview ?? data.probe.samplePreview);
@@ -324,17 +352,23 @@ export default function GerenciarProdutos() {
           requestedUrlMasked: data.probe.requestedUrlMasked,
           apiErrorMessage: data.probe.apiErrorMessage || null,
           rawTextPreview: data.probe.rawTextPreview || null,
+          usedPriority: data.probe.usedPriority,
+          attemptsSummary: data.probe.attemptsSummary,
         });
         setSelectorTab('tree');
         if (data.probe.httpStatus >= 400 || !data.probe.success) {
           toast.error(
             data.probe.apiErrorMessage
               ? `HTTP ${data.probe.httpStatus}: ${data.probe.apiErrorMessage}`
-              : `A API respondeu com HTTP ${data.probe.httpStatus} (${data.probe.durationMs}ms). Verifique o modo de Autenticação e o Token no Provedor.`
+              : `A API respondeu com HTTP ${data.probe.httpStatus} (${data.probe.durationMs}ms). Verifique os parâmetros ou adicione uma Contingência.`
           );
         } else {
+          const via =
+            data.probe.usedPriority && data.probe.usedPriority > 1
+              ? ` via Contingência #${data.probe.usedPriority - 1}`
+              : '';
           toast.success(
-            `Retorno JSON carregado (HTTP ${data.probe.httpStatus} em ${data.probe.durationMs}ms). Selecione os blocos ou campos desejados na árvore abaixo.`
+            `Retorno JSON carregado${via} (HTTP ${data.probe.httpStatus} em ${data.probe.durationMs}ms).`
           );
         }
       }
@@ -539,21 +573,32 @@ export default function GerenciarProdutos() {
 
               {integrations.map((intg, idx) => (
                 <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-anavel-blueDark">
                       {idx === 0
                         ? 'Integração Primária (Prioridade 1)'
                         : `Contingência #${idx} (Prioridade ${idx + 1})`}
                     </span>
-                    {idx > 0 && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setIntegrations((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-xs text-red-600 hover:underline"
+                        disabled={probing}
+                        onClick={() => handleProbe(idx)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-anavel-blue/30 text-anavel-blue text-[11px] font-bold hover:bg-anavel-blueSoft disabled:opacity-50"
                       >
-                        Remover contingência
+                        <FlaskConical className="w-3 h-3" />
+                        Testar esta fonte
                       </button>
-                    )}
+                      {idx > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setIntegrations((prev) => prev.filter((_, i) => i !== idx))}
+                          className="text-xs text-red-600 hover:underline"
+                        >
+                          Remover
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -807,7 +852,7 @@ export default function GerenciarProdutos() {
                   <button
                     type="button"
                     disabled={probing}
-                    onClick={() => handleProbe(0)}
+                    onClick={() => handleProbe()}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold disabled:opacity-50"
                   >
                     {probing ? (
@@ -815,7 +860,9 @@ export default function GerenciarProdutos() {
                     ) : (
                       <FlaskConical className="w-3.5 h-3.5" />
                     )}
-                    Testar e Carregar JSON
+                    {integrations.filter((i) => i.providerId).length > 1
+                      ? 'Testar Cadeia e Carregar JSON'
+                      : 'Testar e Carregar JSON'}
                   </button>
                 </div>
               </div>
@@ -903,6 +950,23 @@ export default function GerenciarProdutos() {
                               </span>
                             )}
                           </div>
+                          {probeMeta.attemptsSummary && probeMeta.attemptsSummary.length > 1 && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {probeMeta.attemptsSummary.map((att, idx) => (
+                                <span
+                                  key={idx}
+                                  className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border ${
+                                    att.success
+                                      ? 'bg-anavel-greenSoft border-green-300 text-anavel-green'
+                                      : 'bg-red-50 border-red-200 text-red-700'
+                                  }`}
+                                >
+                                  Prioridade {att.priority} ({att.providerName}): HTTP {att.httpStatus || 'ERR'} (
+                                  {att.durationMs}ms)
+                                </span>
+                              ))}
+                            </div>
+                          )}
                           {probeMeta.apiErrorMessage && (
                             <p className="text-xs font-semibold text-red-700 bg-red-100/70 border border-red-200 rounded-xl px-3 py-1.5">
                               Retorno da API: {probeMeta.apiErrorMessage}

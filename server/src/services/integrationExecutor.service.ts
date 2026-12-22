@@ -83,7 +83,7 @@ export function buildProviderRequest(
     ? ep.startsWith('http://') || ep.startsWith('https://')
       ? ep
       : `${base}/${ep.replace(/^\/+/, '')}`
-    : base;
+    : `${base}/`;
 
   const secret =
     plainSecretOverride !== undefined
@@ -308,6 +308,75 @@ export class IntegrationExecutorService {
       rawPreview,
       rawTextPreview,
     };
+  }
+
+  /**
+   * Testa uma cadeia ordenada de integrações (Primária -> Contingências) no Wizard de Produto.
+   * Retorna o primeiro sucesso (2xx + payload válido) ou o último erro junto com o resumo das tentativas.
+   */
+  public async probeChain(
+    items: Array<{
+      priority: number;
+      provider: IntegrationProvider;
+      endpointPath?: string;
+      queryParamName?: string;
+      extraParams?: Record<string, any>;
+      responseDataPath?: string;
+      successCheckPath?: string;
+    }>,
+    testQuery: string
+  ) {
+    const attemptsSummary: Array<{
+      priority: number;
+      providerName: string;
+      httpStatus: number;
+      durationMs: number;
+      success: boolean;
+      error?: string | null;
+    }> = [];
+
+    let lastResult: any = null;
+
+    for (const item of items) {
+      try {
+        const res = await this.probeIntegration({
+          provider: item.provider,
+          endpointPath: item.endpointPath,
+          queryParamName: item.queryParamName,
+          extraParams: item.extraParams,
+          responseDataPath: item.responseDataPath,
+          successCheckPath: item.successCheckPath,
+          testQuery,
+        });
+        attemptsSummary.push({
+          priority: item.priority,
+          providerName: item.provider.name,
+          httpStatus: res.httpStatus,
+          durationMs: res.durationMs,
+          success: res.success,
+          error: res.success ? null : res.apiErrorMessage || `HTTP ${res.httpStatus}`,
+        });
+        lastResult = { ...res, usedPriority: item.priority, usedProviderName: item.provider.name };
+        if (res.success) {
+          return { ...lastResult, attemptsSummary };
+        }
+      } catch (err: any) {
+        attemptsSummary.push({
+          priority: item.priority,
+          providerName: item.provider.name,
+          httpStatus: 0,
+          durationMs: 0,
+          success: false,
+          error: err.message,
+        });
+      }
+    }
+
+    if (lastResult) {
+      return { ...lastResult, attemptsSummary };
+    }
+
+    throw new Error(attemptsSummary[attemptsSummary.length - 1]?.error || 'Falha ao testar integrações.');
   }
 }
 

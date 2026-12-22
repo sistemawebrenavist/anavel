@@ -194,16 +194,80 @@ export const deleteProvider = async (req: AuthenticatedRequest, res: Response) =
 
 /**
  * POST /api/admin/products/probe
- * Testa uma integração no Wizard de Produto e devolve os campos detectados (Seletor Visual de Parâmetros).
+ * Testa uma única integração ou toda a cadeia (Primária -> Contingências) no Wizard de Produto
+ * e devolve o JSON formatado + campos detectados (Seletor Visual de Parâmetros).
  */
 export const probeProductIntegration = async (req: AuthenticatedRequest, res: Response) => {
-  const { providerId, endpointPath, queryParamName, extraParams, responseDataPath, successCheckPath, testQuery } =
-    req.body || {};
+  const {
+    providerId,
+    endpointPath,
+    queryParamName,
+    extraParams,
+    responseDataPath,
+    successCheckPath,
+    testQuery,
+    integrations,
+  } = req.body || {};
 
-  if (!providerId || !testQuery) {
+  if (!testQuery || !String(testQuery).trim()) {
     return res.status(400).json({
       success: false,
-      message: 'Selecione o provedor e informe um valor de teste (ex: placa ou CPF) para carregar os campos.',
+      message: 'Informe um dado de teste (ex: placa, CPF ou CNPJ) para carregar os campos.',
+    });
+  }
+
+  // Modo Cadeia (Primária -> Contingências)
+  if (Array.isArray(integrations) && integrations.length > 0) {
+    const validItems = integrations.filter((i: any) => i && i.providerId);
+    if (validItems.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Selecione ao menos um provedor antes de testar.',
+      });
+    }
+
+    const providerIds = [...new Set(validItems.map((i: any) => String(i.providerId)))];
+    const providersList = await prisma.integrationProvider.findMany({
+      where: { id: { in: providerIds } },
+    });
+    const providerMap = new Map(providersList.map((p) => [p.id, p]));
+
+    const resolvedItems = validItems
+      .map((i: any, idx: number) => {
+        const provider = providerMap.get(String(i.providerId));
+        if (!provider) return null;
+        return {
+          priority: Number(i.priority ?? idx + 1),
+          provider,
+          endpointPath: i.endpointPath,
+          queryParamName: i.queryParamName,
+          extraParams: i.extraParams,
+          responseDataPath: i.responseDataPath,
+          successCheckPath: i.successCheckPath,
+        };
+      })
+      .filter(Boolean) as any[];
+
+    if (resolvedItems.length === 0) {
+      return res.status(404).json({ success: false, message: 'Nenhum provedor válido encontrado.' });
+    }
+
+    try {
+      const result = await integrationExecutor.probeChain(resolvedItems, String(testQuery).trim());
+      return res.json({ success: true, probe: result });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        message: `Falha ao testar integração: ${err.message}`,
+      });
+    }
+  }
+
+  // Modo Integração Única
+  if (!providerId) {
+    return res.status(400).json({
+      success: false,
+      message: 'Selecione o provedor para testar a integração.',
     });
   }
 
