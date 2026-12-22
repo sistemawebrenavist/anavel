@@ -925,10 +925,26 @@ export default function GerenciarProdutos() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-xs font-extrabold text-anavel-blueDark flex items-center gap-1.5">
-                        <CheckSquare className="w-4 h-4 text-anavel-green" />
-                        Resultado da API — Selecione o que exibir no Laudo ({selectedFields.length} campo(s))
+                      <h3
+                        className={`text-xs font-extrabold flex items-center gap-1.5 ${
+                          probeMeta && !probeMeta.success ? 'text-red-700' : 'text-anavel-blueDark'
+                        }`}
+                      >
+                        <CheckSquare
+                          className={`w-4 h-4 ${
+                            probeMeta && !probeMeta.success ? 'text-red-600' : 'text-anavel-green'
+                          }`}
+                        />
+                        {probeMeta && !probeMeta.success
+                          ? `A API externa retornou erro (HTTP ${probeMeta.httpStatus})`
+                          : `Resultado da API — Selecione o que exibir no Laudo (${selectedFields.length} campo(s))`}
                       </h3>
+                      {probeMeta && !probeMeta.success && (
+                        <p className="text-[11px] text-red-700/90 mt-0.5">
+                          Esta resposta veio da <strong>API externa consultada</strong> (não é erro do ANAVEL).
+                          Adicione uma Contingência, ajuste os parâmetros ou cole um JSON de exemplo.
+                        </p>
+                      )}
                       {probeMeta && (
                         <div className="space-y-1 mt-1">
                           <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -981,36 +997,69 @@ export default function GerenciarProdutos() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
-                      <button
-                        type="button"
-                        onClick={() => setSelectorTab('tree')}
-                        disabled={probeSample === null}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-40 ${
-                          selectorTab === 'tree'
-                            ? 'bg-anavel-blue text-white'
-                            : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        <Braces className="w-3.5 h-3.5" />
-                        JSON Formatado
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectorTab('selected')}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                          selectorTab === 'selected'
-                            ? 'bg-anavel-green text-white'
-                            : 'text-slate-600 hover:bg-slate-100'
-                        }`}
-                      >
-                        <ListChecks className="w-3.5 h-3.5" />
-                        Campos do Laudo ({selectedFields.length})
-                      </button>
-                    </div>
+                    {(!probeMeta || probeMeta.success) && (
+                      <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => setSelectorTab('tree')}
+                          disabled={probeSample === null}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:opacity-40 ${
+                            selectorTab === 'tree'
+                              ? 'bg-anavel-blue text-white'
+                              : 'text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Braces className="w-3.5 h-3.5" />
+                          JSON Formatado
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectorTab('selected')}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            selectorTab === 'selected'
+                              ? 'bg-anavel-green text-white'
+                              : 'text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          <ListChecks className="w-3.5 h-3.5" />
+                          Campos do Laudo ({selectedFields.length})
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {selectorTab === 'tree' && probeSample !== null ? (
+                  {probeMeta && !probeMeta.success ? (
+                    <div className="space-y-3">
+                      {probeSample && (
+                        <pre className="max-h-56 overflow-auto bg-white border border-red-200 rounded-xl p-3 text-[11px] font-mono text-slate-700">
+                          {JSON.stringify(probeSample, null, 2)}
+                        </pre>
+                      )}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setIntegrations((prev) => [
+                              ...prev,
+                              { ...EMPTY_INTEGRATION, priority: prev.length + 1, role: 'CONTINGENCY' },
+                            ])
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Adicionar Contingência
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowPasteJson(true)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold"
+                        >
+                          <Braces className="w-3.5 h-3.5" />
+                          Colar JSON de Exemplo
+                        </button>
+                      </div>
+                    </div>
+                  ) : selectorTab === 'tree' && probeSample !== null ? (
                     <JsonTreeSelector
                       data={probeSample}
                       selectedFields={selectedFields}
