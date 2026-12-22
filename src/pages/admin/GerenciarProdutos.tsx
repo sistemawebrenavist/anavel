@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -95,6 +95,7 @@ export default function GerenciarProdutos() {
   // Etapa 1: Integrações + Probe + Árvore JSON Formatada
   const [integrations, setIntegrations] = useState<IntegrationDraft[]>([{ ...EMPTY_INTEGRATION }]);
   const [testQuery, setTestQuery] = useState('');
+  const testQueryInputRef = useRef<HTMLInputElement | null>(null);
   const [probing, setProbing] = useState(false);
   const [probeSample, setProbeSample] = useState<any>(null);
   const [probeRaw, setProbeRaw] = useState<any>(null);
@@ -165,6 +166,13 @@ export default function GerenciarProdutos() {
   const handleOpenNew = () => {
     resetWizard();
     setShowWizard(true);
+    // Garante que provedores e categorias recém-cadastrados estejam atualizados no dropdown
+    Promise.all([api.get('/api/admin/providers'), api.get('/api/admin/categories')]).then(
+      ([provRes, catRes]) => {
+        if (provRes.data?.success) setProviders(provRes.data.providers || []);
+        if (catRes.data?.success) setCategories(catRes.data.categories || []);
+      }
+    );
   };
 
   const handleEdit = (p: any) => {
@@ -248,9 +256,41 @@ export default function GerenciarProdutos() {
   };
 
   const handleProbe = async (idx: number) => {
-    const intg = integrations[idx];
-    if (!intg.providerId || !testQuery.trim()) {
-      toast.error('Selecione o provedor e informe um dado de teste (ex: placa ou CPF).');
+    let intg = integrations[idx];
+    let effectiveTestQuery = testQuery.trim();
+
+    // Se o usuário colou/editou a URL de exemplo na caixa superior mas não preencheu o campo Dado de Teste,
+    // extrai automaticamente da URL antes de validar!
+    if ((!effectiveTestQuery || !intg.providerId) && exampleInput.trim()) {
+      try {
+        const parsed = parseApiExample(exampleInput.trim());
+        if (!effectiveTestQuery && parsed.sampleQueryValue) {
+          effectiveTestQuery = parsed.sampleQueryValue;
+          setTestQuery(parsed.sampleQueryValue);
+        }
+        if (!intg.providerId) {
+          const matched = providers.find(
+            (p) => p.baseUrl && p.baseUrl.replace(/\/+$/, '').toLowerCase() === parsed.baseUrl.toLowerCase()
+          );
+          if (matched) {
+            intg = { ...intg, providerId: matched.id };
+            setIntegrations((prev) =>
+              prev.map((item, i) => (i === idx ? { ...item, providerId: matched.id } : item))
+            );
+          }
+        }
+      } catch {
+        // Ignora erro de parse aqui e cai nas validações abaixo
+      }
+    }
+
+    if (!intg.providerId) {
+      toast.error('Selecione um Provedor antes de testar.');
+      return;
+    }
+    if (!effectiveTestQuery) {
+      toast.error('Informe um Dado de Teste no campo ao lado (ex: placa, CPF ou CNPJ).');
+      testQueryInputRef.current?.focus();
       return;
     }
 
@@ -263,7 +303,7 @@ export default function GerenciarProdutos() {
         extraParams: rowsToObject(intg.extraParamsRows),
         responseDataPath: intg.responseDataPath,
         successCheckPath: intg.successCheckPath,
-        testQuery: testQuery.trim(),
+        testQuery: effectiveTestQuery,
       });
       if (data?.success && data.probe) {
         setProbeSample(data.probe.samplePreview);
@@ -702,7 +742,7 @@ export default function GerenciarProdutos() {
                 </div>
               ))}
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-end justify-between gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
                 <button
                   type="button"
                   onClick={() =>
@@ -711,26 +751,36 @@ export default function GerenciarProdutos() {
                       { ...EMPTY_INTEGRATION, priority: prev.length + 1, role: 'CONTINGENCY' },
                     ])
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-anavel-blue text-anavel-blue text-xs font-bold hover:bg-anavel-blueSoft"
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-anavel-blue text-anavel-blue text-xs font-bold hover:bg-anavel-blueSoft"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Adicionar Contingência
                 </button>
 
                 {/* Probe: Testar API e Carregar JSON Formatado */}
-                <div className="flex flex-wrap items-center gap-2">
-                  <input
-                    type="text"
-                    value={testQuery}
-                    onChange={(e) => setTestQuery(e.target.value)}
-                    placeholder="Dado de teste (placa, CPF, CNPJ...)"
-                    className="px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono w-56"
-                  />
+                <div className="flex flex-wrap items-end gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="probe-test-query"
+                      className="block text-[11px] font-bold text-anavel-blueDark mb-1"
+                    >
+                      Dado de Teste (Placa / CPF / CNPJ) *
+                    </label>
+                    <input
+                      id="probe-test-query"
+                      ref={testQueryInputRef}
+                      type="text"
+                      value={testQuery}
+                      onChange={(e) => setTestQuery(e.target.value)}
+                      placeholder="Ex: ABC1D23 ou 15572755000138"
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono w-64 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none"
+                    />
+                  </div>
                   <button
                     type="button"
                     disabled={probing}
                     onClick={() => handleProbe(0)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold disabled:opacity-50"
                   >
                     {probing ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />

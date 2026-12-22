@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import { ArrowLeft, ShieldAlert } from 'lucide-react';
 import { Sidebar } from './Sidebar';
@@ -7,10 +7,11 @@ import { useAuth } from '../../contexts/AuthContext';
 
 export const AppLayout: React.FC = () => {
   const { user, isImpersonating, stopImpersonation } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
     <div className="min-h-screen bg-anavel-bg flex">
-      <Sidebar />
+      <Sidebar open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} />
       <div className="flex-1 flex flex-col min-w-0">
         {isImpersonating && (
           <div className="bg-amber-500 text-white px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold print:hidden">
@@ -31,8 +32,8 @@ export const AppLayout: React.FC = () => {
             </button>
           </div>
         )}
-        <Header />
-        <main className="flex-1 p-6 max-w-[1440px] w-full mx-auto">
+        <Header onOpenMenu={() => setMobileMenuOpen(true)} />
+        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
           <Outlet />
         </main>
       </div>

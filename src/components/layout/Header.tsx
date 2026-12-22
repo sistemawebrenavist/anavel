@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Bell, PlusCircle, ShieldCheck, Wallet, CalendarClock } from 'lucide-react';
+import { Bell, Menu, PlusCircle, ShieldCheck, Wallet, CalendarClock } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { formatCurrency } from '../../utils/masks';
 import { api } from '../../services/api';
@@ -14,7 +14,11 @@ interface NotificationItem {
   createdAt: string;
 }
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  onOpenMenu?: () => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({ onOpenMenu }) => {
   const { user } = useAuth();
   const [openNotif, setOpenNotif] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -46,16 +50,28 @@ export const Header: React.FC = () => {
   const isSuperAdmin = !!user?.isSuperAdmin;
 
   return (
-    <header className="h-16 bg-white border-b border-anavel-border px-6 flex items-center justify-between sticky top-0 z-20 print:hidden">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-anavel-blueDark truncate">
-          {company?.nomeFantasia || company?.razaoSocial || 'ANAVEL'}
-        </p>
-        <p className="text-[11px] text-slate-500 truncate">
-          {company?.cidade && company?.estado
-            ? `${company.cidade}/${company.estado}`
-            : 'Associação Nacional dos Revendedores de Veículos'}
-        </p>
+    <header className="h-16 bg-white border-b border-anavel-border px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20 print:hidden">
+      <div className="flex items-center gap-3 min-w-0">
+        {onOpenMenu && (
+          <button
+            type="button"
+            onClick={onOpenMenu}
+            aria-label="Abrir menu de navegação"
+            className="lg:hidden p-2 rounded-xl border border-anavel-border text-slate-600 hover:bg-slate-50 transition-colors shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-anavel-blueDark truncate">
+            {company?.nomeFantasia || company?.razaoSocial || 'ANAVEL'}
+          </p>
+          <p className="text-[11px] text-slate-500 truncate">
+            {company?.cidade && company?.estado
+              ? `${company.cidade}/${company.estado}`
+              : 'Associação Nacional dos Revendedores de Veículos'}
+          </p>
+        </div>
       </div>
 
       <div className="flex items-center gap-3">
