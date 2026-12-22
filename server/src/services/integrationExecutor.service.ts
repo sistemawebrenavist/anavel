@@ -97,10 +97,12 @@ export function buildProviderRequest(
     ...((provider.defaultHeaders as Record<string, string>) || {}),
   };
 
+  const normalizedQuery = String(queryValue ?? '').trim().toUpperCase();
+
   const mergedParams: Record<string, any> = {
     ...((provider.defaultParams as Record<string, any>) || {}),
     ...((integration.extraParams as Record<string, any>) || {}),
-    [integration.queryParamName || 'query']: queryValue,
+    [integration.queryParamName || 'query']: normalizedQuery,
   };
 
   if (secret) {

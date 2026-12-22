@@ -251,7 +251,7 @@ export default function GerenciarProdutos() {
       );
 
       if (parsed.sampleQueryValue) {
-        setTestQuery(parsed.sampleQueryValue);
+        setTestQuery(parsed.sampleQueryValue.toUpperCase());
       }
 
       toast.success(
@@ -273,8 +273,8 @@ export default function GerenciarProdutos() {
       try {
         const parsed = parseApiExample(exampleInput.trim());
         if (!effectiveTestQuery && parsed.sampleQueryValue) {
-          effectiveTestQuery = parsed.sampleQueryValue;
-          setTestQuery(parsed.sampleQueryValue);
+          effectiveTestQuery = parsed.sampleQueryValue.toUpperCase();
+          setTestQuery(effectiveTestQuery);
         }
         if (!intg.providerId) {
           const matched = providers.find(
@@ -311,7 +311,7 @@ export default function GerenciarProdutos() {
         extraParams: rowsToObject(intg.extraParamsRows),
         responseDataPath: intg.responseDataPath,
         successCheckPath: intg.successCheckPath,
-        testQuery: effectiveTestQuery,
+        testQuery: effectiveTestQuery.toUpperCase(),
       });
       if (data?.success && data.probe) {
         setProbeSample(data.probe.samplePreview);
@@ -791,9 +791,9 @@ export default function GerenciarProdutos() {
                       ref={testQueryInputRef}
                       type="text"
                       value={testQuery}
-                      onChange={(e) => setTestQuery(e.target.value)}
+                      onChange={(e) => setTestQuery(e.target.value.toUpperCase())}
                       placeholder="Ex: ABC1D23 ou 15572755000138"
-                      className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono w-64 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none"
+                      className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-xs font-mono uppercase w-64 focus:border-anavel-blue focus:ring-2 focus:ring-anavel-blue/15 outline-none"
                     />
                   </div>
                   <button
