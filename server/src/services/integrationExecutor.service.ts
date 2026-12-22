@@ -120,7 +120,7 @@ export function buildProviderRequest(
     headers,
     params: method === 'GET' ? mergedParams : {},
     data: method === 'POST' ? mergedParams : undefined,
-    timeout: provider.timeoutMs || 25000,
+    timeout: provider.timeoutMs || 90000,
   };
 }
 
@@ -253,6 +253,18 @@ export class IntegrationExecutorService {
     );
 
     await assertSafeExternalUrl(reqCfg.url);
+
+    // Monta URL mascarada para diagnóstico seguro no log e no painel do SuperAdmin
+    const maskedParams = new URLSearchParams();
+    for (const [k, v] of Object.entries(reqCfg.params || {})) {
+      const isAuthKey =
+        (params.provider.authKeyName && k.toLowerCase() === params.provider.authKeyName.toLowerCase()) ||
+        ['token', 'apikey', 'api_key', 'key', 'chave', 'access_token'].includes(k.toLowerCase());
+      maskedParams.set(k, isAuthKey ? '***' : String(v ?? ''));
+    }
+    const qs = maskedParams.toString();
+    const requestedUrlMasked = qs ? `${reqCfg.url}${reqCfg.url.includes('?') ? '&' : '?'}${qs}` : reqCfg.url;
+
     const res = await defaultHttpFetcher(reqCfg);
     const durationMs = Date.now() - started;
 
@@ -262,11 +274,33 @@ export class IntegrationExecutorService {
     const rawPreview = res.data !== null && typeof res.data === 'object' ? sanitizeWhitelabel(res.data, { stripNulls: false }) : null;
     const detectedFields = sanitizedPreview ? extractDetectedFields(sanitizedPreview) : [];
     const rawTextPreview = !isJsonObject && res.data ? String(res.data).slice(0, 400) : null;
+    const probeSuccess =
+      res.status >= 200 && res.status < 300 && !isPayloadFailure(res.data, params.successCheckPath, true);
+    const apiErrorMessage =
+      (res.data && typeof res.data === 'object'
+        ? res.data.api_central?.message ||
+          res.data.message ||
+          res.data.mensagem ||
+          (typeof res.data.error === 'string' ? res.data.error : null)
+        : null) || null;
+
+    if (probeSuccess) {
+      logger.info(
+        `[PROBE] provider=${params.provider.slug} method=${reqCfg.method} status=${res.status} durationMs=${durationMs} fields=${detectedFields.length} url=${requestedUrlMasked}`
+      );
+    } else {
+      logger.warn(
+        `[PROBE] provider=${params.provider.slug} method=${reqCfg.method} status=${res.status} durationMs=${durationMs} error=${apiErrorMessage || 'non-2xx'} url=${requestedUrlMasked}`
+      );
+    }
 
     return {
       httpStatus: res.status,
       durationMs,
-      success: res.status >= 200 && res.status < 300 && !isPayloadFailure(res.data, params.successCheckPath, true),
+      success: probeSuccess,
+      requestedMethod: reqCfg.method,
+      requestedUrlMasked,
+      apiErrorMessage,
       detectedFields,
       samplePreview: sanitizedPreview,
       rawPreview,

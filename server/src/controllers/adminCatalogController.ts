@@ -121,7 +121,7 @@ export const createProvider = async (req: AuthenticatedRequest, res: Response) =
       authSecretHint: buildSecretHint(secretStr),
       defaultHeaders: defaultHeaders || null,
       defaultParams: defaultParams || null,
-      timeoutMs: Math.min(120000, Math.max(1000, Number(timeoutMs || 25000))),
+      timeoutMs: Math.min(120000, Math.max(1000, Number(timeoutMs || 90000))),
       isActive: isActive !== false,
     },
   });

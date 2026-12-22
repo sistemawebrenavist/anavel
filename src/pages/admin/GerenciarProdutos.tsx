@@ -103,8 +103,13 @@ export default function GerenciarProdutos() {
     httpStatus: number;
     durationMs: number;
     success: boolean;
+    requestedMethod?: string;
+    requestedUrlMasked?: string;
+    apiErrorMessage?: string | null;
     rawTextPreview?: string | null;
   } | null>(null);
+  const [showPasteJson, setShowPasteJson] = useState(false);
+  const [pasteJsonText, setPasteJsonText] = useState('');
   const [selectorTab, setSelectorTab] = useState<'tree' | 'selected'>('tree');
   const [selectedFields, setSelectedFields] = useState<SelectedFieldItem[]>([]);
   const [hideNulls, setHideNulls] = useState(true);
@@ -315,12 +320,17 @@ export default function GerenciarProdutos() {
           httpStatus: data.probe.httpStatus,
           durationMs: data.probe.durationMs,
           success: data.probe.success,
+          requestedMethod: data.probe.requestedMethod,
+          requestedUrlMasked: data.probe.requestedUrlMasked,
+          apiErrorMessage: data.probe.apiErrorMessage || null,
           rawTextPreview: data.probe.rawTextPreview || null,
         });
         setSelectorTab('tree');
         if (data.probe.httpStatus >= 400 || !data.probe.success) {
           toast.error(
-            `A API respondeu com HTTP ${data.probe.httpStatus} (${data.probe.durationMs}ms). Verifique o modo de Autenticação e o Token no cadastro do Provedor.`
+            data.probe.apiErrorMessage
+              ? `HTTP ${data.probe.httpStatus}: ${data.probe.apiErrorMessage}`
+              : `A API respondeu com HTTP ${data.probe.httpStatus} (${data.probe.durationMs}ms). Verifique o modo de Autenticação e o Token no Provedor.`
           );
         } else {
           toast.success(
@@ -788,6 +798,14 @@ export default function GerenciarProdutos() {
                   </div>
                   <button
                     type="button"
+                    onClick={() => setShowPasteJson((v) => !v)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold"
+                  >
+                    <Braces className="w-3.5 h-3.5" />
+                    Colar JSON de Exemplo
+                  </button>
+                  <button
+                    type="button"
                     disabled={probing}
                     onClick={() => handleProbe(0)}
                     className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold disabled:opacity-50"
@@ -801,6 +819,53 @@ export default function GerenciarProdutos() {
                   </button>
                 </div>
               </div>
+
+              {showPasteJson && (
+                <div className="p-4 rounded-2xl bg-white border border-anavel-blue/30 space-y-2.5">
+                  <p className="text-xs font-bold text-anavel-blueDark">
+                    Colar JSON de exemplo manualmente (carrega na árvore sem gastar consulta paga)
+                  </p>
+                  <textarea
+                    rows={5}
+                    value={pasteJsonText}
+                    onChange={(e) => setPasteJsonText(e.target.value)}
+                    placeholder='Cole aqui o JSON de exemplo da documentação, ex: {"veiculo": {"marca": "...", "modelo": "..."}}'
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono focus:border-anavel-blue outline-none"
+                  />
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowPasteJson(false)}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const parsed = JSON.parse(pasteJsonText);
+                          if (!parsed || typeof parsed !== 'object') {
+                            toast.error('Cole um objeto JSON válido.');
+                            return;
+                          }
+                          setProbeSample(parsed);
+                          setProbeRaw(parsed);
+                          setProbeMeta({ httpStatus: 200, durationMs: 0, success: true });
+                          setSelectorTab('tree');
+                          setShowPasteJson(false);
+                          toast.success('JSON de exemplo carregado na árvore.');
+                        } catch {
+                          toast.error('JSON inválido. Verifique as chaves e aspas.');
+                        }
+                      }}
+                      className="px-4 py-1.5 rounded-xl bg-anavel-green hover:bg-anavel-greenHover text-white text-xs font-bold"
+                    >
+                      Carregar na Árvore
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {/* SELETOR INTERATIVO EM ÁRVORE JSON FORMATADA + RESUMO DOS CAMPOS SELECIONADOS */}
               {(probeSample !== null || probeMeta !== null || selectedFields.length > 0) && (
@@ -818,10 +883,37 @@ export default function GerenciarProdutos() {
                         Resultado da API — Selecione o que exibir no Laudo ({selectedFields.length} campo(s))
                       </h3>
                       {probeMeta && (
-                        <p className="text-[11px] text-slate-600 mt-0.5">
-                          Status HTTP <strong className="font-mono">{probeMeta.httpStatus}</strong> · Tempo:{' '}
-                          <strong className="font-mono">{probeMeta.durationMs}ms</strong>
-                        </p>
+                        <div className="space-y-1 mt-1">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-mono font-bold ${
+                                probeMeta.success
+                                  ? 'bg-anavel-green text-white'
+                                  : 'bg-red-600 text-white'
+                              }`}
+                            >
+                              HTTP {probeMeta.httpStatus}
+                            </span>
+                            <span className="text-slate-600">
+                              Tempo: <strong className="font-mono">{probeMeta.durationMs}ms</strong>
+                            </span>
+                            {probeMeta.requestedUrlMasked && (
+                              <span className="font-mono text-slate-500 break-all">
+                                {probeMeta.requestedMethod || 'GET'} {probeMeta.requestedUrlMasked}
+                              </span>
+                            )}
+                          </div>
+                          {probeMeta.apiErrorMessage && (
+                            <p className="text-xs font-semibold text-red-700 bg-red-100/70 border border-red-200 rounded-xl px-3 py-1.5">
+                              Retorno da API: {probeMeta.apiErrorMessage}
+                            </p>
+                          )}
+                          {probeMeta.rawTextPreview && (
+                            <pre className="text-[11px] font-mono text-slate-700 bg-white border border-red-200 rounded-xl p-2.5 overflow-x-auto">
+                              {probeMeta.rawTextPreview}
+                            </pre>
+                          )}
+                        </div>
                       )}
                     </div>
 
