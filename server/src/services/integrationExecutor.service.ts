@@ -1,4 +1,5 @@
 import axios from 'axios';
+import https from 'https';
 import { IntegrationProvider, ProductIntegration } from '@prisma/client';
 import { decryptSecret } from './crypto.service';
 import { assertSafeExternalUrl } from './ssrfGuard.service';
@@ -35,11 +36,23 @@ export type HttpFetcher = (config: {
   timeout: number;
 }) => Promise<{ status: number; data: any }>;
 
+const externalHttpsAgent = new https.Agent({
+  keepAlive: false,
+  family: 4, // Força IPv4 para compatibilidade com WAF/Cloudflare das APIs externas
+});
+
 const defaultHttpFetcher: HttpFetcher = async (cfg) => {
   const res = await axios.request({
     url: cfg.url,
     method: cfg.method,
-    headers: cfg.headers,
+    httpsAgent: externalHttpsAgent,
+    headers: {
+      'Accept': 'application/json, text/plain, */*',
+      'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
+      ...cfg.headers,
+    },
     params: cfg.method === 'GET' ? cfg.params : undefined,
     data: cfg.method === 'POST' ? cfg.data : undefined,
     timeout: cfg.timeout,
@@ -244,9 +257,11 @@ export class IntegrationExecutorService {
     const durationMs = Date.now() - started;
 
     const extracted = params.responseDataPath ? getByPath(res.data, params.responseDataPath) : res.data;
-    const sanitizedPreview = sanitizeWhitelabel(extracted, { stripNulls: false });
-    const rawPreview = sanitizeWhitelabel(res.data, { stripNulls: false });
-    const detectedFields = extractDetectedFields(sanitizedPreview);
+    const isJsonObject = extracted !== null && typeof extracted === 'object';
+    const sanitizedPreview = isJsonObject ? sanitizeWhitelabel(extracted, { stripNulls: false }) : null;
+    const rawPreview = res.data !== null && typeof res.data === 'object' ? sanitizeWhitelabel(res.data, { stripNulls: false }) : null;
+    const detectedFields = sanitizedPreview ? extractDetectedFields(sanitizedPreview) : [];
+    const rawTextPreview = !isJsonObject && res.data ? String(res.data).slice(0, 400) : null;
 
     return {
       httpStatus: res.status,
@@ -255,6 +270,7 @@ export class IntegrationExecutorService {
       detectedFields,
       samplePreview: sanitizedPreview,
       rawPreview,
+      rawTextPreview,
     };
   }
 }

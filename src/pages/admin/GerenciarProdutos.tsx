@@ -99,9 +99,12 @@ export default function GerenciarProdutos() {
   const [probing, setProbing] = useState(false);
   const [probeSample, setProbeSample] = useState<any>(null);
   const [probeRaw, setProbeRaw] = useState<any>(null);
-  const [probeMeta, setProbeMeta] = useState<{ httpStatus: number; durationMs: number; success: boolean } | null>(
-    null
-  );
+  const [probeMeta, setProbeMeta] = useState<{
+    httpStatus: number;
+    durationMs: number;
+    success: boolean;
+    rawTextPreview?: string | null;
+  } | null>(null);
   const [selectorTab, setSelectorTab] = useState<'tree' | 'selected'>('tree');
   const [selectedFields, setSelectedFields] = useState<SelectedFieldItem[]>([]);
   const [hideNulls, setHideNulls] = useState(true);
@@ -312,11 +315,18 @@ export default function GerenciarProdutos() {
           httpStatus: data.probe.httpStatus,
           durationMs: data.probe.durationMs,
           success: data.probe.success,
+          rawTextPreview: data.probe.rawTextPreview || null,
         });
         setSelectorTab('tree');
-        toast.success(
-          `Retorno JSON carregado (HTTP ${data.probe.httpStatus} em ${data.probe.durationMs}ms). Selecione os blocos ou campos desejados na árvore abaixo.`
-        );
+        if (data.probe.httpStatus >= 400 || !data.probe.success) {
+          toast.error(
+            `A API respondeu com HTTP ${data.probe.httpStatus} (${data.probe.durationMs}ms). Verifique o modo de Autenticação e o Token no cadastro do Provedor.`
+          );
+        } else {
+          toast.success(
+            `Retorno JSON carregado (HTTP ${data.probe.httpStatus} em ${data.probe.durationMs}ms). Selecione os blocos ou campos desejados na árvore abaixo.`
+          );
+        }
       }
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Erro ao testar a API.');
@@ -793,8 +803,14 @@ export default function GerenciarProdutos() {
               </div>
 
               {/* SELETOR INTERATIVO EM ÁRVORE JSON FORMATADA + RESUMO DOS CAMPOS SELECIONADOS */}
-              {(probeSample !== null || selectedFields.length > 0) && (
-                <div className="border border-green-200 bg-anavel-greenSoft/40 rounded-2xl p-4 space-y-4">
+              {(probeSample !== null || probeMeta !== null || selectedFields.length > 0) && (
+                <div
+                  className={`border rounded-2xl p-4 space-y-4 ${
+                    probeMeta && !probeMeta.success
+                      ? 'border-red-200 bg-red-50/40'
+                      : 'border-green-200 bg-anavel-greenSoft/40'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <h3 className="text-xs font-extrabold text-anavel-blueDark flex items-center gap-1.5">
