@@ -308,3 +308,29 @@ test('Produto Composto: executa modulos sequencialmente, reaproveita Base Estadu
   // Custo total = Estadual (1.50) + RF etapa 1 (0.10) = 1.60 (BIN e Leilão falharam/reaproveitaram = 0)
   assert.equal(res.totalProviderCost, 1.6);
 });
+
+test('Normalizer Arrays: projeta todos os itens de um array quando campos .0. sao selecionados', () => {
+  const payload = {
+    total: 4,
+    data: [
+      { placa: 'AXM5505', ano: 2019, segredo: 'ocultar' },
+      { placa: 'EYM2J06', ano: 2021, segredo: 'ocultar' },
+      { placa: 'FKC7I09', ano: 2022, segredo: 'ocultar' },
+      { placa: 'FPP5102', ano: 2020, segredo: 'ocultar' },
+    ],
+  };
+
+  const projected = projectDisplayFields(payload, {
+    hideNulls: true,
+    selectedFields: [
+      { key: 'total', sourcePath: 'total', label: 'Total', section: 'Dados Gerais', order: 0 },
+      { key: 'data_0_placa', sourcePath: 'data.0.placa', label: 'Placa', section: 'Veículos', order: 1 },
+      { key: 'data_0_ano', sourcePath: 'data.0.ano', label: 'Ano', section: 'Veículos', order: 2 },
+    ],
+  });
+
+  assert.equal(Array.isArray(projected.flat.data), true);
+  assert.equal(projected.flat.data.length, 4);
+  assert.equal(projected.flat.data[3].Placa, 'FPP5102');
+  assert.equal(projected.flat.data[3].segredo, undefined);
+});

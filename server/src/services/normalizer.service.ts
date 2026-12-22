@@ -177,8 +177,34 @@ export function applyLgpdMasking(
   return walk(obj);
 }
 
+const HUMANIZED_LABELS: Record<string, string> = {
+  data: 'Registros Localizados',
+  content: 'Registros / Processos',
+  items: 'Itens Localizados',
+  results: 'Resultados',
+  records: 'Registros',
+  cpf_cnpj: 'CPF / CNPJ',
+  cpfcnpj: 'CPF / CNPJ',
+  numero_processo: 'Número do Processo',
+  numeroprocesso: 'Número do Processo',
+  numero_processo_sintetico: 'Processo Sintético',
+  data_hora_atualizacao: 'Última Atualização',
+  data_hora_ultimo_movimento: 'Último Movimento',
+  data_hora_ultima_atualizacao_codex: 'Atualização Codex',
+  placa_antiga: 'Placa Antiga',
+  number_of_elements: 'Registros Retornados',
+  max_elements_size: 'Limite por Página',
+};
+
 function prettifyFieldLabel(key: string): string {
   const leaf = key.split('.').pop() || key;
+  const snake = leaf
+    .replace(/([a-z])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase();
+  if (HUMANIZED_LABELS[snake]) return HUMANIZED_LABELS[snake];
+  if (HUMANIZED_LABELS[leaf.toLowerCase()]) return HUMANIZED_LABELS[leaf.toLowerCase()];
+
   return leaf
     .replace(/[_-]+/g, ' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -307,8 +333,38 @@ export function projectDisplayFields(
   const sectionMap = new Map<string, Array<{ key: string; label: string; value: any }>>();
   const flat: Record<string, any> = {};
 
+  // Detecta grupos de campos selecionados dentro de arrays (ex: data.0.placa, content.0.numeroProcesso)
+  // para projetar TODOS os elementos do array (0..N-1) em vez de apenas o índice [0]!
+  const arrayGroups = new Map<
+    string,
+    {
+      sectionName: string;
+      fields: Array<{ subPath: string; label: string; key: string }>;
+    }
+  >();
+
   for (const field of ordered) {
     const mappedPath = fieldMapping?.[field.key] || field.sourcePath;
+    const arrayMatch = mappedPath.match(/^(.+?)\.0\.(.+)$/);
+
+    if (arrayMatch) {
+      const [, arrayRootPath, subPath] = arrayMatch;
+      const arrVal = getByPath(sanitizedData, arrayRootPath);
+      if (Array.isArray(arrVal)) {
+        const group = arrayGroups.get(arrayRootPath) || {
+          sectionName: field.section || prettifyFieldLabel(arrayRootPath),
+          fields: [],
+        };
+        group.fields.push({
+          subPath,
+          label: field.label || prettifyFieldLabel(subPath),
+          key: field.key,
+        });
+        arrayGroups.set(arrayRootPath, group);
+        continue;
+      }
+    }
+
     const value = getByPath(sanitizedData, mappedPath);
 
     const isEmpty =
@@ -328,6 +384,40 @@ export function projectDisplayFields(
       value,
     });
     sectionMap.set(sectionName, arr);
+  }
+
+  // Materializa cada array projetando TODOS os itens (0..N-1) somente com os subcampos selecionados
+  for (const [arrayRootPath, group] of arrayGroups.entries()) {
+    const arrVal = getByPath(sanitizedData, arrayRootPath);
+    if (!Array.isArray(arrVal) || arrVal.length === 0) continue;
+
+    const projectedItems = arrVal
+      .map((entry) => {
+        const row: Record<string, any> = {};
+        for (const f of group.fields) {
+          const v = getByPath(entry, f.subPath);
+          const isEmpty =
+            v === undefined ||
+            v === null ||
+            (typeof v === 'string' && v.trim() === '') ||
+            (Array.isArray(v) && v.length === 0);
+          if (hideNulls && isEmpty) continue;
+          row[f.label] = v;
+        }
+        return row;
+      })
+      .filter((row) => Object.keys(row).length > 0);
+
+    if (projectedItems.length === 0) continue;
+
+    flat[arrayRootPath] = projectedItems;
+    const arr = sectionMap.get(group.sectionName) || [];
+    arr.push({
+      key: arrayRootPath,
+      label: prettifyFieldLabel(arrayRootPath),
+      value: projectedItems,
+    });
+    sectionMap.set(group.sectionName, arr);
   }
 
   return {
