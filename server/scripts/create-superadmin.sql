@@ -1,6 +1,6 @@
 -- Bootstrap idempotente da Conta Matriz e SuperAdmin ANAVEL (zero seeds de catálogo)
 -- Execute no banco isolado anavel_production:
--- psql -U infosinistros_user -h localhost -d anavel_production -f server/scripts/create-superadmin.sql
+-- sudo -u postgres psql -d anavel_production -f /opt/anavel/server/scripts/create-superadmin.sql
 
 BEGIN;
 
@@ -28,15 +28,15 @@ INSERT INTO companies (
 ) VALUES (
   '00000000-0000-4000-8000-000000000001',
   '64267984000154',
-  'ANAVEL - Associacao Nacional dos Revendedores de Veiculos',
-  'ANAVEL Matriz',
+  'ANAVEL - Associação Nacional dos Revendedores de Veículos',
+  'ANAVEL',
   'wmbrito2@gmail.com',
   'Curitiba',
   'PR',
-  'POST_PAID',
+  NULL,
   0,
   999999,
-  10,
+  NULL,
   true,
   600,
   0,
@@ -48,6 +48,10 @@ INSERT INTO companies (
   NOW()
 )
 ON CONFLICT ("cnpjCpf") DO UPDATE SET
+  "razaoSocial" = EXCLUDED."razaoSocial",
+  "nomeFantasia" = EXCLUDED."nomeFantasia",
+  "accountType" = NULL,
+  "billingDueDate" = NULL,
   "isUnlimited" = true,
   "isActive" = true,
   "updatedAt" = NOW();
@@ -67,7 +71,7 @@ INSERT INTO users (
 SELECT
   '00000000-0000-4000-8000-000000000002',
   c.id,
-  'SuperAdmin ANAVEL',
+  'Wellington',
   'wmbrito2@gmail.com',
   '$2a$10$s6Tc2mz6IeUVcq1spqZhbup5Z6olcV1NUkc3UgYNhFBCUsPkwsODi',
   'SUPER_ADMIN',
@@ -78,6 +82,7 @@ SELECT
 FROM companies c
 WHERE c."cnpjCpf" = '64267984000154'
 ON CONFLICT (email) DO UPDATE SET
+  name = EXCLUDED.name,
   password = EXCLUDED.password,
   role = 'SUPER_ADMIN',
   "isSuperAdmin" = true,

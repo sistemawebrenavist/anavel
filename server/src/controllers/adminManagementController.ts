@@ -36,8 +36,8 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
     reusedCount,
     recentQueries,
   ] = await Promise.all([
-    prisma.company.count(),
-    prisma.company.count({ where: { isActive: true } }),
+    prisma.company.count({ where: { users: { none: { isSuperAdmin: true } } } }),
+    prisma.company.count({ where: { isActive: true, users: { none: { isSuperAdmin: true } } } }),
     prisma.product.count(),
     prisma.integrationProvider.count(),
     prisma.sharedQueryRecord.count(),
@@ -108,6 +108,7 @@ export const getAdminDashboard = async (_req: AuthenticatedRequest, res: Respons
 
 export const listCompanies = async (_req: AuthenticatedRequest, res: Response) => {
   const companies = await prisma.company.findMany({
+    where: { users: { none: { isSuperAdmin: true } } },
     orderBy: { createdAt: 'desc' },
     include: {
       users: { select: { id: true, name: true, email: true, role: true, isSuperAdmin: true, isActive: true } },

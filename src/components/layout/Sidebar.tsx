@@ -134,7 +134,7 @@ export const Sidebar: React.FC = () => {
         <div className="px-2 py-1.5 mb-2">
           <p className="text-xs font-semibold text-slate-800 truncate">{user?.name}</p>
           <p className="text-[11px] text-slate-500 truncate">
-            {user?.company?.nomeFantasia || user?.company?.razaoSocial}
+            {isSuperAdmin ? 'Super Admin · ANAVEL' : user?.company?.nomeFantasia || user?.company?.razaoSocial}
           </p>
         </div>
         <button
