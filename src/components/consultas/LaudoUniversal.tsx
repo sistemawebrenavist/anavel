@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Download, FileSpreadsheet, Printer, ShieldCheck, Clock } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Printer, ShieldCheck, Clock } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import QRCode from 'qrcode';
@@ -11,6 +11,15 @@ import { AnavelLogo } from '../ui/AnavelLogo';
 export interface LaudoSection {
   name: string;
   items: Array<{ key: string; label: string; value: any }>;
+}
+
+export interface LaudoModuleResult {
+  moduleKey: string;
+  moduleName: string;
+  moduleOrder: number;
+  status: 'FOUND' | 'NOTHING_FOUND' | 'UNAVAILABLE';
+  data: any;
+  reusedFromSharedDb?: boolean;
 }
 
 export interface LaudoResult {
@@ -30,6 +39,7 @@ export interface LaudoResult {
   processingTimeMs?: number;
   consultedAt: string;
   sections: LaudoSection[];
+  modules?: LaudoModuleResult[];
 }
 
 function formatCellValue(val: any): string {
@@ -216,9 +226,63 @@ export const LaudoUniversal: React.FC<{ result: LaudoResult }> = ({ result }) =>
         </div>
       )}
 
+      {/* Quadros por Módulo (quando for Produto Composto com múltiplos módulos) */}
+      {result.modules && result.modules.length > 0 && (
+        <div className="px-5 pt-5 space-y-4">
+          {result.modules.map((mod) => (
+            <section key={mod.moduleKey} className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="px-4 py-2.5 bg-anavel-blue text-white text-xs font-bold uppercase tracking-wide flex flex-wrap items-center justify-between gap-2">
+                <span>{mod.moduleName || mod.moduleKey}</span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    mod.status === 'FOUND'
+                      ? 'bg-white/20 text-white'
+                      : mod.status === 'NOTHING_FOUND'
+                      ? 'bg-anavel-green text-white'
+                      : 'bg-amber-500 text-white'
+                  }`}
+                >
+                  {mod.status === 'FOUND'
+                    ? 'Dados localizados'
+                    : mod.status === 'NOTHING_FOUND'
+                    ? 'NADA CONSTA'
+                    : 'CONSULTA INDISPONÍVEL'}
+                </span>
+              </div>
+
+              {mod.status === 'NOTHING_FOUND' ? (
+                <div className="p-4 bg-anavel-greenSoft/60 text-xs font-semibold text-anavel-green flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>NADA CONSTA — Não foram identificados registros na fonte consultada.</span>
+                </div>
+              ) : mod.status === 'UNAVAILABLE' ? (
+                <div className="p-4 bg-amber-50 text-xs font-semibold text-amber-800 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>CONSULTA INDISPONÍVEL — Não foi possível concluir a verificação deste módulo no momento.</span>
+                </div>
+              ) : mod.data && typeof mod.data === 'object' ? (
+                <div className="divide-y divide-slate-100">
+                  {Object.entries(mod.data).map(([k, v]) => (
+                    <div
+                      key={k}
+                      className="grid grid-cols-1 sm:grid-cols-3 gap-1 sm:gap-4 px-4 py-2.5 text-xs hover:bg-slate-50/70"
+                    >
+                      <span className="font-semibold text-slate-600">{k.replace(/_/g, ' ')}</span>
+                      <span className="sm:col-span-2 text-slate-900 font-mono whitespace-pre-wrap break-words">
+                        {formatCellValue(v)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </section>
+          ))}
+        </div>
+      )}
+
       {/* Seções Dinâmicas com apenas os parâmetros selecionados no Produto */}
       <div className="p-5 space-y-5">
-        {result.sections.length === 0 ? (
+        {result.sections.length === 0 && (!result.modules || result.modules.length === 0) ? (
           <div className="text-center py-8 text-sm text-slate-500">
             Nenhum dado retornado para os parâmetros configurados neste produto.
           </div>

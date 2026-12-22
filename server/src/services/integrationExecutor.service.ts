@@ -7,7 +7,27 @@ import { extractDetectedFields, getByPath, sanitizeWhitelabel } from './normaliz
 import { logger } from '../utils/logger';
 
 export interface IntegrationWithProvider extends ProductIntegration {
-  provider: IntegrationProvider;
+  provider: IntegrationProvider | null;
+}
+
+export interface CompositeModuleResult {
+  moduleKey: string;
+  moduleName: string;
+  moduleOrder: number;
+  status: 'FOUND' | 'NOTHING_FOUND' | 'UNAVAILABLE';
+  data: any;
+  providerCost: number;
+  usedIntegrationId: string | null;
+  usedSourceKind: string;
+  reusedFromSharedDb: boolean;
+}
+
+export interface CompositeExecutionResult {
+  modules: CompositeModuleResult[];
+  mergedData: Record<string, any>;
+  totalProviderCost: number;
+  usedIntegration: IntegrationWithProvider | null;
+  attempts: ExecutionAttempt[];
 }
 
 export interface ExecutionAttempt {
@@ -143,6 +163,45 @@ function isPayloadFailure(data: any, successCheckPath?: string | null, failOnSuc
   return false;
 }
 
+export function omitExcludedFields(input: any, excludeFields: string[]): any {
+  if (!excludeFields || excludeFields.length === 0 || input === null || input === undefined) {
+    return input;
+  }
+  const normalized = new Set(excludeFields.map((f) => f.trim().toLowerCase()).filter(Boolean));
+  if (normalized.size === 0) return input;
+
+  const walk = (node: any): any => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (node !== null && typeof node === 'object') {
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(node)) {
+        if (normalized.has(k.toLowerCase())) continue;
+        out[k] = walk(v);
+      }
+      return out;
+    }
+    return node;
+  };
+  return walk(input);
+}
+
+function isEmptyResultPayload(data: any): boolean {
+  if (data === null || data === undefined) return true;
+  if (Array.isArray(data)) return data.length === 0;
+  if (typeof data !== 'object') return String(data).trim() === '';
+  if (data.nada_consta === true || data.nadaConsta === true || data.sem_registros === true) return true;
+  const meaningfulKeys = Object.keys(data).filter(
+    (k) => !['success', 'sucesso', 'status', 'api_central', 'timestamp', 'message', 'mensagem'].includes(k)
+  );
+  if (meaningfulKeys.length === 0) return true;
+  return meaningfulKeys.every((k) => {
+    const v = data[k];
+    if (v === null || v === undefined || v === '') return true;
+    if (Array.isArray(v)) return v.length === 0;
+    return false;
+  });
+}
+
 export class IntegrationExecutorService {
   /**
    * Executa a cadeia ordenada de integrações (Primária -> Contingências 2..N).
@@ -169,6 +228,7 @@ export class IntegrationExecutorService {
     const attempts: ExecutionAttempt[] = [];
 
     for (const integration of ordered) {
+      if (!integration.provider) continue;
       const started = Date.now();
       try {
         const reqCfg = buildProviderRequest(integration.provider, integration, queryValue);
@@ -191,7 +251,7 @@ export class IntegrationExecutorService {
 
         attempts.push({
           integrationId: integration.id,
-          providerId: integration.providerId,
+          providerId: integration.providerId || '',
           priority: integration.priority,
           success: true,
           durationMs,
@@ -211,7 +271,7 @@ export class IntegrationExecutorService {
         );
         attempts.push({
           integrationId: integration.id,
-          providerId: integration.providerId,
+          providerId: integration.providerId || '',
           priority: integration.priority,
           success: false,
           durationMs,
@@ -377,6 +437,232 @@ export class IntegrationExecutorService {
     }
 
     throw new Error(attemptsSummary[attemptsSummary.length - 1]?.error || 'Falha ao testar integrações.');
+  }
+
+  /**
+   * Executa um Produto Composto dividido em Módulos (ex: Base Estadual, BIN, Roubo/Furto, Leilão, Débitos).
+   * Regras garantidas:
+   * - Execução estritamente sequencial dentro de cada módulo (nunca dispara fallbacks simultaneamente).
+   * - Interrompe o módulo na primeira fonte com sucesso (inclusive Nada Consta).
+   * - Suporta INTERNAL_DB (Base Interna ANAVEL), EXTERNAL_API e REUSE_MODULE (reaproveita outro módulo com excludeFields).
+   * - Diferencia FOUND | NOTHING_FOUND | UNAVAILABLE (nunca exibe falha como Nada Consta).
+   */
+  public async executeCompositeModules(
+    integrations: IntegrationWithProvider[],
+    queryValue: string,
+    options?: {
+      failOnSuccessFalse?: boolean;
+      fetcher?: HttpFetcher;
+      internalLookup?: (moduleKey: string) => Promise<{ found: boolean; payload?: any }>;
+      internalSave?: (moduleKey: string, payload: any, cost: number) => Promise<void>;
+    }
+  ): Promise<CompositeExecutionResult> {
+    const active = integrations.filter((i) => i.isActive);
+    const groupsMap = new Map<string, { moduleKey: string; moduleName: string; moduleOrder: number; steps: IntegrationWithProvider[] }>();
+
+    for (const item of active) {
+      const mKey = (item.moduleKey || 'default').trim();
+      const existing = groupsMap.get(mKey);
+      if (existing) {
+        existing.steps.push(item);
+      } else {
+        groupsMap.set(mKey, {
+          moduleKey: mKey,
+          moduleName: item.moduleName || mKey,
+          moduleOrder: Number(item.moduleOrder ?? 1),
+          steps: [item],
+        });
+      }
+    }
+
+    const orderedGroups = [...groupsMap.values()].sort((a, b) => a.moduleOrder - b.moduleOrder);
+    const fetcher = options?.fetcher || defaultHttpFetcher;
+    const failOnSuccessFalse = options?.failOnSuccessFalse !== false;
+
+    const moduleResultsByKey = new Map<string, CompositeModuleResult>();
+    const modules: CompositeModuleResult[] = [];
+    const mergedData: Record<string, any> = {};
+    const attempts: ExecutionAttempt[] = [];
+    let totalProviderCost = 0;
+    let firstUsedIntegration: IntegrationWithProvider | null = null;
+
+    for (const group of orderedGroups) {
+      const orderedSteps = [...group.steps].sort((a, b) => a.priority - b.priority);
+      let resolved: CompositeModuleResult | null = null;
+
+      for (const step of orderedSteps) {
+        const kind = (step.sourceKind || 'EXTERNAL_API').toUpperCase();
+        const started = Date.now();
+
+        if (kind === 'INTERNAL_DB') {
+          if (options?.internalLookup) {
+            try {
+              const hit = await options.internalLookup(group.moduleKey);
+              const durationMs = Date.now() - started;
+              if (hit?.found && hit.payload !== undefined) {
+                attempts.push({
+                  integrationId: step.id,
+                  providerId: 'INTERNAL_DB',
+                  priority: step.priority,
+                  success: true,
+                  durationMs,
+                });
+                resolved = {
+                  moduleKey: group.moduleKey,
+                  moduleName: group.moduleName,
+                  moduleOrder: group.moduleOrder,
+                  status: isEmptyResultPayload(hit.payload) ? 'NOTHING_FOUND' : 'FOUND',
+                  data: hit.payload,
+                  providerCost: 0,
+                  usedIntegrationId: step.id,
+                  usedSourceKind: 'INTERNAL_DB',
+                  reusedFromSharedDb: true,
+                };
+                break;
+              }
+              attempts.push({
+                integrationId: step.id,
+                providerId: 'INTERNAL_DB',
+                priority: step.priority,
+                success: false,
+                durationMs,
+                error: 'Sem registro válido na base interna',
+              });
+            } catch (err: any) {
+              attempts.push({
+                integrationId: step.id,
+                providerId: 'INTERNAL_DB',
+                priority: step.priority,
+                success: false,
+                durationMs: Date.now() - started,
+                error: err.message,
+              });
+            }
+          }
+          continue;
+        }
+
+        if (kind === 'REUSE_MODULE') {
+          const refKey = (step.reuseFromModuleKey || '').trim();
+          const sourceMod = refKey ? moduleResultsByKey.get(refKey) : undefined;
+          const durationMs = Date.now() - started;
+          if (sourceMod && sourceMod.status !== 'UNAVAILABLE' && sourceMod.data !== null && sourceMod.data !== undefined) {
+            const filtered = omitExcludedFields(sourceMod.data, step.excludeFields || []);
+            attempts.push({
+              integrationId: step.id,
+              providerId: `REUSE_MODULE:${refKey}`,
+              priority: step.priority,
+              success: true,
+              durationMs,
+            });
+            resolved = {
+              moduleKey: group.moduleKey,
+              moduleName: group.moduleName,
+              moduleOrder: group.moduleOrder,
+              status: isEmptyResultPayload(filtered) ? 'NOTHING_FOUND' : 'FOUND',
+              data: filtered,
+              providerCost: 0,
+              usedIntegrationId: step.id,
+              usedSourceKind: 'REUSE_MODULE',
+              reusedFromSharedDb: false,
+            };
+            break;
+          }
+          attempts.push({
+            integrationId: step.id,
+            providerId: `REUSE_MODULE:${refKey || 'none'}`,
+            priority: step.priority,
+            success: false,
+            durationMs,
+            error: `Módulo de origem "${refKey}" indisponível para reaproveitamento`,
+          });
+          continue;
+        }
+
+        // EXTERNAL_API
+        if (!step.provider || !step.provider.isActive) continue;
+        try {
+          const reqCfg = buildProviderRequest(step.provider, step, queryValue);
+          await assertSafeExternalUrl(reqCfg.url);
+          const res = await fetcher(reqCfg);
+          const durationMs = Date.now() - started;
+
+          if (res.status < 200 || res.status >= 300) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          if (isPayloadFailure(res.data, step.successCheckPath, failOnSuccessFalse)) {
+            throw new Error('Retorno sinalizou falha na origem');
+          }
+
+          const extracted = step.responseDataPath ? getByPath(res.data, step.responseDataPath) : res.data;
+          const stepCost = Number(step.unitCost || 0);
+          totalProviderCost += stepCost;
+          if (!firstUsedIntegration) firstUsedIntegration = step;
+
+          attempts.push({
+            integrationId: step.id,
+            providerId: step.providerId || '',
+            priority: step.priority,
+            success: true,
+            durationMs,
+          });
+
+          if (options?.internalSave && extracted !== null && extracted !== undefined) {
+            await options.internalSave(group.moduleKey, extracted, stepCost).catch(() => {});
+          }
+
+          resolved = {
+            moduleKey: group.moduleKey,
+            moduleName: group.moduleName,
+            moduleOrder: group.moduleOrder,
+            status: isEmptyResultPayload(extracted) ? 'NOTHING_FOUND' : 'FOUND',
+            data: extracted,
+            providerCost: stepCost,
+            usedIntegrationId: step.id,
+            usedSourceKind: 'EXTERNAL_API',
+            reusedFromSharedDb: false,
+          };
+          break;
+        } catch (err: any) {
+          attempts.push({
+            integrationId: step.id,
+            providerId: step.providerId || '',
+            priority: step.priority,
+            success: false,
+            durationMs: Date.now() - started,
+            error: err.message,
+          });
+        }
+      }
+
+      if (!resolved) {
+        resolved = {
+          moduleKey: group.moduleKey,
+          moduleName: group.moduleName,
+          moduleOrder: group.moduleOrder,
+          status: 'UNAVAILABLE',
+          data: null,
+          providerCost: 0,
+          usedIntegrationId: null,
+          usedSourceKind: 'NONE',
+          reusedFromSharedDb: false,
+        };
+      }
+
+      moduleResultsByKey.set(group.moduleKey, resolved);
+      modules.push(resolved);
+      if (resolved.data !== null && resolved.data !== undefined) {
+        mergedData[group.moduleKey] = resolved.data;
+      }
+    }
+
+    return {
+      modules,
+      mergedData,
+      totalProviderCost: Math.round(totalProviderCost * 10000) / 10000,
+      usedIntegration: firstUsedIntegration,
+      attempts,
+    };
   }
 }
 

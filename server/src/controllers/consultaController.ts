@@ -151,6 +151,19 @@ async function executeUnifiedQuery(params: {
   let usedIntegrationId: string | null = null;
   let usedFieldMapping: Record<string, string> | null = null;
   let providerCost = 0;
+  let compositeModules: Array<{
+    moduleKey: string;
+    moduleName: string;
+    moduleOrder: number;
+    status: 'FOUND' | 'NOTHING_FOUND' | 'UNAVAILABLE';
+    data: any;
+    reusedFromSharedDb: boolean;
+  }> | null = null;
+
+  const distinctModuleKeys = new Set(product.integrations.map((i) => i.moduleKey || 'default'));
+  const isCompositeProduct =
+    distinctModuleKeys.size > 1 ||
+    product.integrations.some((i) => i.sourceKind === 'INTERNAL_DB' || i.sourceKind === 'REUSE_MODULE');
 
   // 3. Tentar Banco de Dados Compartilhado Híbrido
   if (allowSharedLookup) {
@@ -188,54 +201,101 @@ async function executeUnifiedQuery(params: {
     }
   }
 
-  // 4. Se não veio do acervo compartilhado, executar cadeia de integrações com Single-Flight
+  // 4. Se não veio do acervo compartilhado, executar cadeia (simples ou composta por módulos) com Single-Flight
   if (!reusedFromSharedDb) {
     try {
-      const execFn = () =>
-        integrationExecutor.executeChain(product.integrations, cleanQuery, {
+      const company = await prisma.company.findUnique({
+        where: { id: params.companyId },
+        select: { cidade: true, estado: true },
+      });
+
+      if (isCompositeProduct) {
+        const compositeResult = await integrationExecutor.executeCompositeModules(product.integrations, cleanQuery, {
           failOnSuccessFalse: failureRule.isEnabled ? failureRule.config?.failOnSuccessFalse !== false : true,
+          internalLookup: async (moduleKey) => {
+            const hit = await sharedDatabaseService.lookup({
+              productId: product.id,
+              productCode: `${product.code}:${moduleKey}`,
+              identifier: cleanQuery,
+              inputType: product.inputType,
+              ttlDays: Number(sharedRule.config?.ttlDays || 0),
+              matchPlateVariations: sharedRule.config?.matchPlateVariations !== false,
+              fallbackToInfosinistros: false,
+            });
+            return { found: hit.found, payload: hit.payload };
+          },
+          internalSave: async (moduleKey, payload, stepCost) => {
+            await sharedDatabaseService.save({
+              productId: product.id,
+              productCode: `${product.code}:${moduleKey}`,
+              identifier: cleanQuery,
+              inputType: product.inputType,
+              payload,
+              originCompanyId: params.companyId,
+              originCity: company?.cidade || null,
+              originState: company?.estado || null,
+              providerCost: stepCost,
+              ttlDays: Number(sharedRule.config?.ttlDays || 0),
+              matchPlateVariations: sharedRule.config?.matchPlateVariations !== false,
+            });
+          },
         });
 
-      let execResult;
-      if (sfRule.isEnabled) {
-        const sf = await singleFlightService.run(`${product.code}:${cleanQuery}`, execFn, {
-          prefix: sfRule.config?.redisPrefix || process.env.REDIS_PREFIX || 'anavel',
-          dedupWindowSec: Number(sfRule.config?.dedupWindowSec ?? 10),
-          lockTtlMs: Number(sfRule.config?.lockTtlMs ?? 30000),
-        });
-        execResult = sf.data;
-        providerCost = sf.deduplicated ? 0 : execResult.providerCost;
+        providerCost = compositeResult.totalProviderCost;
+        rawPayload = compositeResult.mergedData;
+        usedIntegrationId = compositeResult.usedIntegration?.id || null;
+        // Sanitiza whitelabel cada módulo sem expor nomes de provedores nem custos
+        compositeModules = compositeResult.modules.map((m) => ({
+          moduleKey: m.moduleKey,
+          moduleName: m.moduleName,
+          moduleOrder: m.moduleOrder,
+          status: m.status,
+          data: m.data ? sanitizeWhitelabel(m.data, { stripNulls: true }) : null,
+          reusedFromSharedDb: m.reusedFromSharedDb,
+        }));
       } else {
-        execResult = await execFn();
-        providerCost = execResult.providerCost;
-      }
+        const execFn = () =>
+          integrationExecutor.executeChain(product.integrations, cleanQuery, {
+            failOnSuccessFalse: failureRule.isEnabled ? failureRule.config?.failOnSuccessFalse !== false : true,
+          });
 
-      rawPayload = execResult.extractedData;
-      usedIntegrationId = execResult.usedIntegration.id;
-      usedFieldMapping = (execResult.usedIntegration.fieldMapping as Record<string, string>) || null;
+        let execResult;
+        if (sfRule.isEnabled) {
+          const sf = await singleFlightService.run(`${product.code}:${cleanQuery}`, execFn, {
+            prefix: sfRule.config?.redisPrefix || process.env.REDIS_PREFIX || 'anavel',
+            dedupWindowSec: Number(sfRule.config?.dedupWindowSec ?? 10),
+            lockTtlMs: Number(sfRule.config?.lockTtlMs ?? 30000),
+          });
+          execResult = sf.data;
+          providerCost = sf.deduplicated ? 0 : execResult.providerCost;
+        } else {
+          execResult = await execFn();
+          providerCost = execResult.providerCost;
+        }
 
-      // Salvar no acervo compartilhado se habilitado
-      const noCacheOnError = failureRule.isEnabled ? failureRule.config?.noCacheOnError !== false : true;
-      if (rawPayload && (!noCacheOnError || rawPayload.success !== false)) {
-        const company = await prisma.company.findUnique({
-          where: { id: params.companyId },
-          select: { cidade: true, estado: true },
-        });
-        await sharedDatabaseService
-          .save({
-            productId: product.id,
-            productCode: product.code,
-            identifier: cleanQuery,
-            inputType: product.inputType,
-            payload: rawPayload,
-            originCompanyId: params.companyId,
-            originCity: company?.cidade || null,
-            originState: company?.estado || null,
-            providerCost,
-            ttlDays: Number(sharedRule.config?.ttlDays || 0),
-            matchPlateVariations: sharedRule.config?.matchPlateVariations !== false,
-          })
-          .catch((e) => logger.warn(`[SHARED DB SAVE] Falha não bloqueante: ${e.message}`));
+        rawPayload = execResult.extractedData;
+        usedIntegrationId = execResult.usedIntegration.id;
+        usedFieldMapping = (execResult.usedIntegration.fieldMapping as Record<string, string>) || null;
+
+        // Salvar no acervo compartilhado se habilitado
+        const noCacheOnError = failureRule.isEnabled ? failureRule.config?.noCacheOnError !== false : true;
+        if (rawPayload && (!noCacheOnError || rawPayload.success !== false)) {
+          await sharedDatabaseService
+            .save({
+              productId: product.id,
+              productCode: product.code,
+              identifier: cleanQuery,
+              inputType: product.inputType,
+              payload: rawPayload,
+              originCompanyId: params.companyId,
+              originCity: company?.cidade || null,
+              originState: company?.estado || null,
+              providerCost,
+              ttlDays: Number(sharedRule.config?.ttlDays || 0),
+              matchPlateVariations: sharedRule.config?.matchPlateVariations !== false,
+            })
+            .catch((e) => logger.warn(`[SHARED DB SAVE] Falha não bloqueante: ${e.message}`));
+        }
       }
     } catch (err: any) {
       const durationMs = Date.now() - startedAt;
@@ -392,6 +452,7 @@ async function executeUnifiedQuery(params: {
       identifier: cleanQuery,
       executionMode: queryRecord.executionMode,
       reusedFromSharedDb,
+      ...(compositeModules ? { modules: compositeModules } : {}),
       sharedBanner: showBanner
         ? buildSharedOriginBanner(sharedOriginCity, sharedOriginState, sharedOriginDate)
         : null,

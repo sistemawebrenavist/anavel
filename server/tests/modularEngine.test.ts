@@ -172,3 +172,139 @@ test('Integration Executor: aciona contingencia quando primaria falha e atribui 
   assert.equal(result.attempts[0].success, false);
   assert.equal(result.attempts[1].success, true);
 });
+
+test('Produto Composto: executa modulos sequencialmente, reaproveita Base Estadual excluindo numero_motor e distingue Nada Consta vs Indisponivel', async () => {
+  const integrations: any[] = [
+    // Módulo 1: Base Estadual (executado 1 única vez)
+    {
+      id: 'mod-est-1',
+      moduleKey: 'base_estadual',
+      moduleName: 'Base Estadual',
+      moduleOrder: 1,
+      sourceKind: 'EXTERNAL_API',
+      priority: 1,
+      providerId: 'prov-est',
+      endpointPath: '',
+      queryParamName: 'query',
+      extraParams: { api: 'estadual' },
+      unitCost: 1.5,
+      isActive: true,
+      provider: { id: 'prov-est', baseUrl: 'https://api.estadual.example.com', httpMethod: 'GET', authType: 'NONE', isActive: true, timeoutMs: 5000 },
+    },
+    // Módulo 2: BIN Fábrica -> falha na API externa e cai no REUSE_MODULE excluindo numero_motor
+    {
+      id: 'mod-bin-1',
+      moduleKey: 'bin_fabrica',
+      moduleName: 'Dados Originais de Fábrica (BIN)',
+      moduleOrder: 2,
+      sourceKind: 'EXTERNAL_API',
+      priority: 1,
+      providerId: 'prov-bin',
+      endpointPath: '',
+      queryParamName: 'query',
+      extraParams: { api: 'placa_senatran' },
+      unitCost: 0.1,
+      isActive: true,
+      provider: { id: 'prov-bin', baseUrl: 'https://api.bin.example.com', httpMethod: 'GET', authType: 'NONE', isActive: true, timeoutMs: 5000 },
+    },
+    {
+      id: 'mod-bin-2',
+      moduleKey: 'bin_fabrica',
+      moduleName: 'Dados Originais de Fábrica (BIN)',
+      moduleOrder: 2,
+      sourceKind: 'REUSE_MODULE',
+      reuseFromModuleKey: 'base_estadual',
+      excludeFields: ['numero_motor', 'motor'],
+      priority: 2,
+      providerId: null,
+      unitCost: 0,
+      isActive: true,
+      provider: null,
+    },
+    // Módulo 3: Roubo/Furto -> retorna Nada Consta na Etapa 1 (interrompe fallback!)
+    {
+      id: 'mod-rf-1',
+      moduleKey: 'roubo_furto',
+      moduleName: 'Histórico de Roubo e Furto (P10)',
+      moduleOrder: 3,
+      sourceKind: 'EXTERNAL_API',
+      priority: 1,
+      providerId: 'prov-rf',
+      endpointPath: '',
+      queryParamName: 'query',
+      extraParams: { api: 'ocorrencias_senatran' },
+      unitCost: 0.1,
+      isActive: true,
+      provider: { id: 'prov-rf', baseUrl: 'https://api.rf.example.com', httpMethod: 'GET', authType: 'NONE', isActive: true, timeoutMs: 5000 },
+    },
+    {
+      id: 'mod-rf-2',
+      moduleKey: 'roubo_furto',
+      moduleName: 'Histórico de Roubo e Furto (P10)',
+      moduleOrder: 3,
+      sourceKind: 'EXTERNAL_API',
+      priority: 2,
+      providerId: 'prov-rf-fallback',
+      endpointPath: '',
+      queryParamName: 'query',
+      extraParams: { api: 'fallback_caro' },
+      unitCost: 1.2,
+      isActive: true,
+      provider: { id: 'prov-rf-fallback', baseUrl: 'https://api.rf-fallback.example.com', httpMethod: 'GET', authType: 'NONE', isActive: true, timeoutMs: 5000 },
+    },
+    // Módulo 4: Leilão -> todas as fontes falham -> UNAVAILABLE (nunca Nada Consta)
+    {
+      id: 'mod-lei-1',
+      moduleKey: 'leilao',
+      moduleName: 'Histórico de Leilão',
+      moduleOrder: 4,
+      sourceKind: 'EXTERNAL_API',
+      priority: 1,
+      providerId: 'prov-lei',
+      endpointPath: '',
+      queryParamName: 'query',
+      extraParams: {},
+      unitCost: 2.99,
+      isActive: true,
+      provider: { id: 'prov-lei', baseUrl: 'https://api.leilao.example.com', httpMethod: 'GET', authType: 'NONE', isActive: true, timeoutMs: 5000 },
+    },
+  ];
+
+  const calledUrls: string[] = [];
+  const res = await integrationExecutor.executeCompositeModules(integrations, 'ABC1D23', {
+    fetcher: async (cfg) => {
+      calledUrls.push(cfg.url);
+      if (cfg.url.includes('estadual')) {
+        return { status: 200, data: { marca: 'HONDA', chassi: '9BWZZZ', numero_motor: 'MOTOR123' } };
+      }
+      if (cfg.url.includes('bin')) {
+        return { status: 503, data: { success: false } };
+      }
+      if (cfg.url.includes('api.rf.example.com')) {
+        return { status: 200, data: { nada_consta: true, ocorrencias: [] } };
+      }
+      return { status: 503, data: { success: false } };
+    },
+  });
+
+  // Base Estadual executada 1 única vez
+  assert.equal(calledUrls.filter((u) => u.includes('estadual')).length, 1);
+  // Fallback caro de roubo/furto NÃO foi chamado porque Nada Consta interrompeu a sequência!
+  assert.equal(calledUrls.some((u) => u.includes('rf-fallback')), false);
+
+  const modBin = res.modules.find((m) => m.moduleKey === 'bin_fabrica')!;
+  assert.equal(modBin.status, 'FOUND');
+  assert.equal(modBin.usedSourceKind, 'REUSE_MODULE');
+  assert.equal(modBin.data.marca, 'HONDA');
+  assert.equal(modBin.data.chassi, '9BWZZZ');
+  assert.equal(modBin.data.numero_motor, undefined); // Regra obrigatória: numero_motor excluído!
+
+  const modRf = res.modules.find((m) => m.moduleKey === 'roubo_furto')!;
+  assert.equal(modRf.status, 'NOTHING_FOUND');
+
+  const modLei = res.modules.find((m) => m.moduleKey === 'leilao')!;
+  assert.equal(modLei.status, 'UNAVAILABLE');
+
+  // Custo total = Estadual (1.50) + RF etapa 1 (0.10) = 1.60 (BIN e Leilão falharam/reaproveitaram = 0)
+  assert.equal(res.totalProviderCost, 1.6);
+});

@@ -296,28 +296,34 @@ model Product {
 }
 
 model ProductIntegration {
-  id               String              @id @default(uuid())
-  productId        String
-  providerId       String
-  priority         Int                 @default(1) // 1 = Primária, 2+ = Contingências
-  role             IntegrationRole     @default(PRIMARY)
-  endpointPath     String?             @default("")
-  queryParamName   String              @default("query")
-  extraParams      Json?               // Ex: { "api": "renavam_ocorrencia" }
-  unitCost         Decimal             @default(0) @db.Decimal(10, 4)
-  successCheckPath String?             // Ex: "api_central.success"
-  responseDataPath String?             // Ex: "dados" ou "" para raiz
+  id                 String               @id @default(uuid())
+  productId          String
+  providerId         String?
+  moduleKey          String               @default("default") // Identificador do módulo no produto composto
+  moduleName         String?              // Título legível do módulo no laudo (ex: Dados de Fábrica - BIN)
+  moduleOrder        Int                  @default(1)         // Ordem de execução/exibição dos módulos
+  sourceKind         String               @default("EXTERNAL_API") // EXTERNAL_API | INTERNAL_DB | REUSE_MODULE
+  reuseFromModuleKey String?              // Módulo de origem quando sourceKind = REUSE_MODULE
+  excludeFields      String[]             @default([])        // Campos proibidos ao reaproveitar (ex: numero_motor)
+  priority           Int                  @default(1)         // 1 = Primária, 2+ = Fallbacks dentro do módulo
+  role               IntegrationRole      @default(PRIMARY)
+  endpointPath       String?              @default("")
+  queryParamName     String               @default("query")
+  extraParams        Json?                // Ex: { "api": "renavam_ocorrencia" }
+  unitCost           Decimal              @default(0) @db.Decimal(10, 4)
+  successCheckPath   String?              // Ex: "api_central.success"
+  responseDataPath   String?              // Ex: "dados" ou "" para raiz
   // Mapa de normalização de contingência: { "targetFieldKey": "source.json.path" }
-  fieldMapping     Json?
-  isActive         Boolean             @default(true)
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  fieldMapping       Json?
+  isActive           Boolean              @default(true)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
 
-  product          Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
-  provider         IntegrationProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
-  queries          Query[]
+  product            Product              @relation(fields: [productId], references: [id], onDelete: Cascade)
+  provider           IntegrationProvider? @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  queries            Query[]
 
-  @@index([productId, priority])
+  @@index([productId, moduleOrder, priority])
   @@index([providerId])
   @@map("product_integrations")
 }

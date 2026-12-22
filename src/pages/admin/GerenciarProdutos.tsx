@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -7,6 +7,7 @@ import {
   CheckSquare,
   Edit2,
   FlaskConical,
+  Layers,
   ListChecks,
   Loader2,
   Package,
@@ -26,7 +27,15 @@ interface ExtraParamRow {
   value: string;
 }
 
+type SourceKind = 'EXTERNAL_API' | 'INTERNAL_DB' | 'REUSE_MODULE';
+
 interface IntegrationDraft {
+  moduleKey: string;
+  moduleName: string;
+  moduleOrder: number;
+  sourceKind: SourceKind;
+  reuseFromModuleKey: string;
+  excludeFieldsText: string;
   providerId: string;
   priority: number;
   role: 'PRIMARY' | 'CONTINGENCY' | 'ENRICHMENT';
@@ -39,18 +48,36 @@ interface IntegrationDraft {
   fieldMapping: Record<string, string>;
 }
 
-const EMPTY_INTEGRATION: IntegrationDraft = {
-  providerId: '',
-  priority: 1,
-  role: 'PRIMARY',
-  endpointPath: '',
-  queryParamName: '',
-  extraParamsRows: [],
-  unitCost: 0,
-  successCheckPath: '',
-  responseDataPath: '',
-  fieldMapping: {},
-};
+function makeEmptyIntegration(overrides: Partial<IntegrationDraft> = {}): IntegrationDraft {
+  return {
+    moduleKey: 'principal',
+    moduleName: 'Módulo Principal',
+    moduleOrder: 1,
+    sourceKind: 'EXTERNAL_API',
+    reuseFromModuleKey: '',
+    excludeFieldsText: '',
+    providerId: '',
+    priority: 1,
+    role: 'PRIMARY',
+    endpointPath: '',
+    queryParamName: '',
+    extraParamsRows: [],
+    unitCost: 0,
+    successCheckPath: '',
+    responseDataPath: '',
+    fieldMapping: {},
+    ...overrides,
+  };
+}
+
+function slugify(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
 
 function objectToRows(obj: any): ExtraParamRow[] {
   if (!obj || typeof obj !== 'object') return [];
@@ -93,8 +120,8 @@ export default function GerenciarProdutos() {
   // Assistente de exemplo URL/cURL na Etapa 1
   const [exampleInput, setExampleInput] = useState('');
 
-  // Etapa 1: Integrações + Probe + Árvore JSON Formatada
-  const [integrations, setIntegrations] = useState<IntegrationDraft[]>([{ ...EMPTY_INTEGRATION }]);
+  // Etapa 1: Módulos & Integrações + Probe + Árvore JSON Formatada
+  const [integrations, setIntegrations] = useState<IntegrationDraft[]>([makeEmptyIntegration()]);
   const [testQuery, setTestQuery] = useState('');
   const testQueryInputRef = useRef<HTMLInputElement | null>(null);
   const [probing, setProbing] = useState(false);
@@ -127,6 +154,7 @@ export default function GerenciarProdutos() {
   const [quickCatSlug, setQuickCatSlug] = useState('');
   const [quickCatDesc, setQuickCatDesc] = useState('');
   const [savingQuickCat, setSavingQuickCat] = useState(false);
+
   const [selectorTab, setSelectorTab] = useState<'tree' | 'selected'>('tree');
   const [selectedFields, setSelectedFields] = useState<SelectedFieldItem[]>([]);
   const [hideNulls, setHideNulls] = useState(true);
@@ -134,6 +162,7 @@ export default function GerenciarProdutos() {
   // Etapa 2: Identidade & Preço (inicia vazio)
   const [code, setCode] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
@@ -163,11 +192,39 @@ export default function GerenciarProdutos() {
     loadAll();
   }, []);
 
+  // Agrupa as integrações em Módulos ordenados por moduleOrder
+  const modulesGrouped = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        moduleKey: string;
+        moduleName: string;
+        moduleOrder: number;
+        items: Array<{ draft: IntegrationDraft; globalIdx: number }>;
+      }
+    >();
+    integrations.forEach((draft, globalIdx) => {
+      const mKey = draft.moduleKey || 'principal';
+      const existing = map.get(mKey);
+      if (existing) {
+        existing.items.push({ draft, globalIdx });
+      } else {
+        map.set(mKey, {
+          moduleKey: mKey,
+          moduleName: draft.moduleName || 'Módulo Principal',
+          moduleOrder: draft.moduleOrder || 1,
+          items: [{ draft, globalIdx }],
+        });
+      }
+    });
+    return [...map.values()].sort((a, b) => a.moduleOrder - b.moduleOrder);
+  }, [integrations]);
+
   const resetWizard = () => {
     setEditingId(null);
     setStep(1);
     setExampleInput('');
-    setIntegrations([{ ...EMPTY_INTEGRATION }]);
+    setIntegrations([makeEmptyIntegration()]);
     setProbeSample(null);
     setProbeRaw(null);
     setProbeMeta(null);
@@ -176,6 +233,7 @@ export default function GerenciarProdutos() {
     setHideNulls(true);
     setCode('');
     setSlug('');
+    setSlugManuallyEdited(false);
     setName('');
     setDescription('');
     setCategoryId('');
@@ -191,7 +249,6 @@ export default function GerenciarProdutos() {
   const handleOpenNew = () => {
     resetWizard();
     setShowWizard(true);
-    // Garante que provedores e categorias recém-cadastrados estejam atualizados no dropdown
     Promise.all([api.get('/api/admin/providers'), api.get('/api/admin/categories')]).then(
       ([provRes, catRes]) => {
         if (provRes.data?.success) setProviders(provRes.data.providers || []);
@@ -206,6 +263,7 @@ export default function GerenciarProdutos() {
     setExampleInput('');
     setCode(p.code);
     setSlug(p.slug);
+    setSlugManuallyEdited(true);
     setName(p.name);
     setDescription(p.description || '');
     setCategoryId(p.categoryId || '');
@@ -219,24 +277,80 @@ export default function GerenciarProdutos() {
     setHideNulls(p.displayConfig?.hideNulls !== false);
     setIntegrations(
       (p.integrations || []).length > 0
-        ? p.integrations.map((i: any) => ({
-            providerId: i.providerId,
-            priority: i.priority,
-            role: i.role,
-            endpointPath: i.endpointPath || '',
-            queryParamName: i.queryParamName || '',
-            extraParamsRows: objectToRows(i.extraParams),
-            unitCost: Number(i.unitCost || 0),
-            successCheckPath: i.successCheckPath || '',
-            responseDataPath: i.responseDataPath || '',
-            fieldMapping: i.fieldMapping || {},
-          }))
-        : [{ ...EMPTY_INTEGRATION }]
+        ? p.integrations.map((i: any) =>
+            makeEmptyIntegration({
+              moduleKey: i.moduleKey || 'principal',
+              moduleName: i.moduleName || 'Módulo Principal',
+              moduleOrder: Number(i.moduleOrder ?? 1),
+              sourceKind: (i.sourceKind || 'EXTERNAL_API') as SourceKind,
+              reuseFromModuleKey: i.reuseFromModuleKey || '',
+              excludeFieldsText: Array.isArray(i.excludeFields) ? i.excludeFields.join(', ') : '',
+              providerId: i.providerId || '',
+              priority: i.priority,
+              role: i.role,
+              endpointPath: i.endpointPath || '',
+              queryParamName: i.queryParamName || '',
+              extraParamsRows: objectToRows(i.extraParams),
+              unitCost: Number(i.unitCost || 0),
+              successCheckPath: i.successCheckPath || '',
+              responseDataPath: i.responseDataPath || '',
+              fieldMapping: i.fieldMapping || {},
+            })
+          )
+        : [makeEmptyIntegration()]
     );
     setProbeSample(null);
     setProbeRaw(null);
     setProbeMeta(null);
     setShowWizard(true);
+  };
+
+  const handleAddModule = () => {
+    const nextOrder = modulesGrouped.length + 1;
+    const nextKey = `modulo_${nextOrder}`;
+    setIntegrations((prev) => [
+      ...prev,
+      makeEmptyIntegration({
+        moduleKey: nextKey,
+        moduleName: `Módulo ${nextOrder}`,
+        moduleOrder: nextOrder,
+        priority: 1,
+        role: 'PRIMARY',
+      }),
+    ]);
+  };
+
+  const handleRemoveModule = (moduleKey: string) => {
+    if (modulesGrouped.length <= 1) return;
+    setIntegrations((prev) => prev.filter((i) => (i.moduleKey || 'principal') !== moduleKey));
+  };
+
+  const handleUpdateModuleMeta = (oldKey: string, newName: string, newKey?: string) => {
+    const cleanNewKey = newKey !== undefined ? slugify(newKey).replace(/-/g, '_') || oldKey : oldKey;
+    setIntegrations((prev) =>
+      prev.map((item) => {
+        if ((item.moduleKey || 'principal') === oldKey) {
+          return { ...item, moduleName: newName, moduleKey: cleanNewKey };
+        }
+        if (cleanNewKey !== oldKey && item.reuseFromModuleKey === oldKey) {
+          return { ...item, reuseFromModuleKey: cleanNewKey };
+        }
+        return item;
+      })
+    );
+  };
+
+  const handleAddFallbackInModule = (mod: { moduleKey: string; moduleName: string; moduleOrder: number; items: any[] }) => {
+    setIntegrations((prev) => [
+      ...prev,
+      makeEmptyIntegration({
+        moduleKey: mod.moduleKey,
+        moduleName: mod.moduleName,
+        moduleOrder: mod.moduleOrder,
+        priority: mod.items.length + 1,
+        role: 'CONTINGENCY',
+      }),
+    ]);
   };
 
   const handleApplyExampleToIntegration = (raw?: string) => {
@@ -247,8 +361,6 @@ export default function GerenciarProdutos() {
     }
     try {
       const parsed = parseApiExample(text);
-
-      // Tenta casar automaticamente com um provedor já cadastrado pela baseUrl
       const matchedProvider = providers.find(
         (p) => p.baseUrl && p.baseUrl.replace(/\/+$/, '').toLowerCase() === parsed.baseUrl.toLowerCase()
       );
@@ -258,6 +370,7 @@ export default function GerenciarProdutos() {
           i === 0
             ? {
                 ...item,
+                sourceKind: 'EXTERNAL_API',
                 providerId: matchedProvider ? matchedProvider.id : item.providerId,
                 endpointPath: parsed.endpointPath,
                 queryParamName: parsed.queryParamName || item.queryParamName,
@@ -280,12 +393,10 @@ export default function GerenciarProdutos() {
     }
   };
 
-  const handleProbe = async (singleIdx?: number) => {
+  const handleProbe = async (options?: { singleIdx?: number; moduleKey?: string }) => {
     let workingIntegrations = [...integrations];
     let effectiveTestQuery = testQuery.trim();
 
-    // Se o usuário colou/editou a URL de exemplo na caixa superior mas não preencheu o campo Dado de Teste,
-    // extrai automaticamente da URL antes de validar!
     if ((!effectiveTestQuery || !workingIntegrations[0]?.providerId) && exampleInput.trim()) {
       try {
         const parsed = parseApiExample(exampleInput.trim());
@@ -293,7 +404,7 @@ export default function GerenciarProdutos() {
           effectiveTestQuery = parsed.sampleQueryValue.toUpperCase();
           setTestQuery(effectiveTestQuery);
         }
-        if (!workingIntegrations[0]?.providerId) {
+        if (!workingIntegrations[0]?.providerId && workingIntegrations[0]?.sourceKind === 'EXTERNAL_API') {
           const matched = providers.find(
             (p) => p.baseUrl && p.baseUrl.replace(/\/+$/, '').toLowerCase() === parsed.baseUrl.toLowerCase()
           );
@@ -307,13 +418,19 @@ export default function GerenciarProdutos() {
       }
     }
 
-    const targets =
-      singleIdx !== undefined
-        ? [workingIntegrations[singleIdx]].filter(Boolean)
-        : workingIntegrations.filter((i) => i.providerId);
+    let targets: IntegrationDraft[] = [];
+    if (options?.singleIdx !== undefined) {
+      targets = [workingIntegrations[options.singleIdx]].filter(Boolean);
+    } else if (options?.moduleKey) {
+      targets = workingIntegrations.filter(
+        (i) => (i.moduleKey || 'principal') === options.moduleKey && i.sourceKind === 'EXTERNAL_API' && i.providerId
+      );
+    } else {
+      targets = workingIntegrations.filter((i) => i.sourceKind === 'EXTERNAL_API' && i.providerId);
+    }
 
     if (targets.length === 0 || !targets[0]?.providerId) {
-      toast.error('Selecione um Provedor antes de testar.');
+      toast.error('Selecione um Provedor de API Externa antes de testar.');
       return;
     }
     if (!effectiveTestQuery) {
@@ -325,7 +442,7 @@ export default function GerenciarProdutos() {
     setProbing(true);
     try {
       const payload =
-        singleIdx !== undefined
+        options?.singleIdx !== undefined
           ? {
               providerId: targets[0].providerId,
               endpointPath: targets[0].endpointPath,
@@ -373,7 +490,7 @@ export default function GerenciarProdutos() {
         } else {
           const via =
             data.probe.usedPriority && data.probe.usedPriority > 1
-              ? ` via Contingência #${data.probe.usedPriority - 1}`
+              ? ` via Fallback #${data.probe.usedPriority - 1}`
               : '';
           toast.success(
             `Retorno JSON carregado${via} (HTTP ${data.probe.httpStatus} em ${data.probe.durationMs}ms).`
@@ -403,36 +520,82 @@ export default function GerenciarProdutos() {
     toast.success(`Caminho dos dados definido para "${rootPath}".`);
   };
 
+  const handleCodeOrNameChange = (nextCode: string, nextName: string) => {
+    if (!editingId && !slugManuallyEdited) {
+      const combined = [nextCode, nextName].filter(Boolean).join(' ');
+      setSlug(slugify(combined));
+    }
+  };
+
+  // Detecção de duplicidade em tempo real (Código / Slug)
+  const duplicateCodeProduct = useMemo(
+    () => products.find((p) => p.id !== editingId && p.code?.toUpperCase() === code.trim().toUpperCase()),
+    [products, editingId, code]
+  );
+  const duplicateSlugProduct = useMemo(
+    () => products.find((p) => p.id !== editingId && p.slug?.toLowerCase() === slug.trim().toLowerCase()),
+    [products, editingId, slug]
+  );
+
   const handleSave = async () => {
     if (!code.trim() || !slug.trim() || !name.trim()) {
       toast.error('Preencha código, slug e nome do produto na Etapa 2.');
       return;
     }
+    if (duplicateCodeProduct) {
+      toast.error(`Já existe um produto com o código "${code.trim().toUpperCase()}". Escolha outro código.`);
+      setStep(2);
+      return;
+    }
+    if (duplicateSlugProduct) {
+      toast.error(
+        `Já existe um produto usando o slug "${slug.trim().toLowerCase()}" (${duplicateSlugProduct.code}). Escolha um slug único.`
+      );
+      setStep(2);
+      return;
+    }
     if (!inputType || !executionMode) {
       toast.error('Selecione o Tipo de Parâmetro e o Modo de Operação na Etapa 2.');
+      setStep(2);
       return;
     }
 
-    const parsedIntegrations = integrations
-      .filter((item) => item.providerId)
-      .map((item, i) => ({
-        providerId: item.providerId,
-        priority: i + 1,
-        role: i === 0 ? 'PRIMARY' : item.role,
-        endpointPath: item.endpointPath,
-        queryParamName: item.queryParamName || 'query',
-        extraParams: rowsToObject(item.extraParamsRows),
-        unitCost: Number(item.unitCost || 0),
-        successCheckPath: item.successCheckPath || null,
-        responseDataPath: item.responseDataPath || null,
-        fieldMapping: item.fieldMapping || null,
-        isActive: true,
-      }));
+    const parsedIntegrations: any[] = [];
+    for (const mod of modulesGrouped) {
+      mod.items.forEach(({ draft }, stepIdx) => {
+        if (draft.sourceKind === 'EXTERNAL_API' && !draft.providerId) return;
+        parsedIntegrations.push({
+          moduleKey: mod.moduleKey,
+          moduleName: mod.moduleName,
+          moduleOrder: mod.moduleOrder,
+          sourceKind: draft.sourceKind,
+          reuseFromModuleKey: draft.sourceKind === 'REUSE_MODULE' ? draft.reuseFromModuleKey || null : null,
+          excludeFields:
+            draft.sourceKind === 'REUSE_MODULE'
+              ? draft.excludeFieldsText
+                  .split(',')
+                  .map((s) => s.trim())
+                  .filter(Boolean)
+              : [],
+          providerId: draft.sourceKind === 'EXTERNAL_API' ? draft.providerId : null,
+          priority: stepIdx + 1,
+          role: stepIdx === 0 ? 'PRIMARY' : 'CONTINGENCY',
+          endpointPath: draft.endpointPath,
+          queryParamName: draft.queryParamName || 'query',
+          extraParams: rowsToObject(draft.extraParamsRows),
+          unitCost: draft.sourceKind === 'EXTERNAL_API' ? Number(draft.unitCost || 0) : 0,
+          successCheckPath: draft.successCheckPath || null,
+          responseDataPath: draft.responseDataPath || null,
+          fieldMapping: draft.fieldMapping || null,
+          isActive: true,
+        });
+      });
+    }
 
     const payload = {
       categoryId: categoryId || null,
       code: code.trim().toUpperCase(),
-      slug: slug.trim().toLowerCase(),
+      slug: slugify(slug) || slug.trim().toLowerCase(),
       name: name.trim(),
       description: description.trim() || null,
       features: featuresText
@@ -476,7 +639,7 @@ export default function GerenciarProdutos() {
     try {
       const { data } = await api.post('/api/admin/categories', {
         name: quickCatName.trim(),
-        slug: quickCatSlug.trim().toLowerCase(),
+        slug: slugify(quickCatSlug),
         description: quickCatDesc.trim() || null,
       });
       if (data?.success && data.category) {
@@ -501,8 +664,18 @@ export default function GerenciarProdutos() {
     loadAll();
   };
 
-  const primaryCost = integrations[0]?.unitCost || 0;
-  const maxCost = integrations.reduce((acc, i) => Math.max(acc, Number(i.unitCost || 0)), 0);
+  // Cálculo de Custo & Margem somando todos os módulos (melhor cenário e pior fallback)
+  const primaryCost = modulesGrouped.reduce((acc, mod) => {
+    const first = mod.items[0]?.draft;
+    return acc + (first && first.sourceKind === 'EXTERNAL_API' ? Number(first.unitCost || 0) : 0);
+  }, 0);
+  const maxCost = modulesGrouped.reduce((acc, mod) => {
+    const modMax = mod.items.reduce(
+      (m, { draft }) => Math.max(m, draft.sourceKind === 'EXTERNAL_API' ? Number(draft.unitCost || 0) : 0),
+      0
+    );
+    return acc + modMax;
+  }, 0);
   const saleNum = Number(salePrice || 0);
   const primaryMargin = saleNum - primaryCost;
   const worstMargin = saleNum - maxCost;
@@ -516,7 +689,7 @@ export default function GerenciarProdutos() {
             Produtos, Integrações & Custos
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Cole uma consulta de exemplo, teste o endpoint para carregar o JSON formatado, marque os campos desejados e publique automaticamente no Portal e na API B2B.
+            Monte produtos simples (1 API) ou produtos compostos (vários Módulos com fallbacks sequenciais, Base Interna ANAVEL e reaproveitamento entre módulos).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -545,7 +718,7 @@ export default function GerenciarProdutos() {
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div className="flex flex-wrap items-center gap-2">
               {[
-                { n: 1, label: '1. Integrações, Teste & Árvore JSON' },
+                { n: 1, label: '1. Módulos, APIs & Árvore JSON' },
                 { n: 2, label: '2. Nome, API B2B & Margem' },
                 { n: 3, label: '3. Revisão & Publicação' },
               ].map((s) => (
@@ -572,7 +745,7 @@ export default function GerenciarProdutos() {
             </button>
           </div>
 
-          {/* ETAPA 1: ASSISTENTE + INTEGRAÇÕES + PROBE + ÁRVORE JSON FORMATADA */}
+          {/* ETAPA 1: ASSISTENTE + MÓDULOS COMPOSTOS + PROBE + ÁRVORE JSON */}
           {step === 1 && (
             <div className="space-y-5">
               {/* Assistente Sem Código: Colar URL ou cURL */}
@@ -608,255 +781,428 @@ export default function GerenciarProdutos() {
                 </div>
               </div>
 
-              {integrations.map((intg, idx) => (
-                <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-anavel-blueDark">
-                      {idx === 0
-                        ? 'Integração Primária (Prioridade 1)'
-                        : `Contingência #${idx} (Prioridade ${idx + 1})`}
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={probing}
-                        onClick={() => handleProbe(idx)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-anavel-blue/30 text-anavel-blue text-[11px] font-bold hover:bg-anavel-blueSoft disabled:opacity-50"
-                      >
-                        <FlaskConical className="w-3 h-3" />
-                        Testar esta fonte
-                      </button>
-                      {idx > 0 && (
+              {/* MÓDULOS DO PRODUTO (1 módulo para produto simples, ou N módulos para Produto Composto) */}
+              <div className="space-y-4">
+                {modulesGrouped.map((mod, mIdx) => (
+                  <div
+                    key={mod.moduleKey}
+                    className="rounded-2xl border-2 border-slate-200 bg-white overflow-hidden"
+                  >
+                    {/* Cabeçalho do Módulo */}
+                    <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-anavel-blue text-white text-[11px] font-bold">
+                          <Layers className="w-3.5 h-3.5" />
+                          Módulo {mIdx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={mod.moduleName}
+                          onChange={(e) => handleUpdateModuleMeta(mod.moduleKey, e.target.value)}
+                          placeholder="Nome do Módulo (ex: Dados de Fábrica - BIN)"
+                          className="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 min-w-[220px] flex-1 max-w-sm"
+                        />
+                        <input
+                          type="text"
+                          value={mod.moduleKey}
+                          onChange={(e) => handleUpdateModuleMeta(mod.moduleKey, mod.moduleName, e.target.value)}
+                          placeholder="chave_modulo"
+                          title="Identificador técnico do módulo (usado para reaproveitamento entre módulos)"
+                          className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white text-[11px] font-mono text-slate-600 w-36"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => setIntegrations((prev) => prev.filter((_, i) => i !== idx))}
-                          className="text-xs text-red-600 hover:underline"
+                          disabled={probing}
+                          onClick={() => handleProbe({ moduleKey: mod.moduleKey })}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-anavel-blue/30 text-anavel-blue text-[11px] font-bold hover:bg-anavel-blueSoft disabled:opacity-50"
                         >
-                          Remover
+                          <FlaskConical className="w-3 h-3" />
+                          Testar este Módulo
                         </button>
-                      )}
+                        {modulesGrouped.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveModule(mod.moduleKey)}
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                            title="Remover módulo"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Provedor *</label>
-                      <select
-                        value={intg.providerId}
-                        onChange={(e) =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, providerId: e.target.value } : item))
-                          )
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
-                      >
-                        <option value="">Selecione um provedor...</option>
-                        {providers.map((prov) => (
-                          <option key={prov.id} value={prov.id}>
-                            {prov.name} ({prov.httpMethod})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">Endpoint / Path</label>
-                      <input
-                        type="text"
-                        value={intg.endpointPath}
-                        onChange={(e) =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, endpointPath: e.target.value } : item))
-                          )
-                        }
-                        placeholder="Ex: /v1/consulta ou vazio"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Nome do Campo da Busca
-                      </label>
-                      <input
-                        type="text"
-                        value={intg.queryParamName}
-                        onChange={(e) =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) => (i === idx ? { ...item, queryParamName: e.target.value } : item))
-                          )
-                        }
-                        placeholder="Ex: placa, cpf ou query"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Custo Unitário (R$)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={intg.unitCost}
-                        onChange={(e) =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, unitCost: Number(e.target.value) } : item
-                            )
-                          )
-                        }
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                      />
-                    </div>
-                  </div>
+                    {/* Etapas sequenciais dentro do Módulo (Etapa 1 -> Fallback 1 -> Fallback 2...) */}
+                    <div className="p-4 space-y-3">
+                      {mod.items.map(({ draft: intg, globalIdx }, stepIdx) => (
+                        <div
+                          key={globalIdx}
+                          className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <span className="text-xs font-extrabold text-anavel-blueDark">
+                                {stepIdx === 0
+                                  ? 'Etapa 1 — Fonte Principal'
+                                  : `Fallback ${stepIdx} (Prioridade ${stepIdx + 1})`}
+                              </span>
+                              <select
+                                value={intg.sourceKind}
+                                onChange={(e) =>
+                                  setIntegrations((prev) =>
+                                    prev.map((item, i) =>
+                                      i === globalIdx
+                                        ? { ...item, sourceKind: e.target.value as SourceKind }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700"
+                              >
+                                <option value="EXTERNAL_API">API Externa</option>
+                                <option value="INTERNAL_DB">Base Interna ANAVEL (R$ 0,00)</option>
+                                {modulesGrouped.length > 1 && (
+                                  <option value="REUSE_MODULE">Reaproveitar outro Módulo desta Consulta</option>
+                                )}
+                              </select>
+                            </div>
 
-                  {/* Editor Visual Chave -> Valor para Parâmetros Extras (sem digitar JSON!) */}
-                  <div className="space-y-2 pt-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-semibold text-slate-600">
-                        Parâmetros Extras da Consulta (opcional — ex: chave <code className="font-mono">api</code>)
-                      </label>
+                            <div className="flex items-center gap-2">
+                              {intg.sourceKind === 'EXTERNAL_API' && (
+                                <button
+                                  type="button"
+                                  disabled={probing}
+                                  onClick={() => handleProbe({ singleIdx: globalIdx })}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-anavel-blue/30 text-anavel-blue text-[11px] font-bold hover:bg-anavel-blueSoft disabled:opacity-50"
+                                >
+                                  <FlaskConical className="w-3 h-3" />
+                                  Testar esta fonte
+                                </button>
+                              )}
+                              {mod.items.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setIntegrations((prev) => prev.filter((_, i) => i !== globalIdx))
+                                  }
+                                  className="text-xs text-red-600 hover:underline"
+                                >
+                                  Remover
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Caso 1: Base Interna ANAVEL */}
+                          {intg.sourceKind === 'INTERNAL_DB' && (
+                            <div className="p-3 rounded-xl bg-anavel-greenSoft/70 border border-green-200 text-xs text-anavel-green font-medium">
+                              Pesquisa automaticamente o acervo interno compartilhado da ANAVEL para este módulo
+                              usando a placa/documento normalizado (custo <strong>R$ 0,00</strong>). Se não houver
+                              registro válido, avança automaticamente para o próximo fallback.
+                            </div>
+                          )}
+
+                          {/* Caso 2: Reaproveitar outro Módulo desta Consulta */}
+                          {intg.sourceKind === 'REUSE_MODULE' && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  Reaproveitar dados de qual Módulo? *
+                                </label>
+                                <select
+                                  value={intg.reuseFromModuleKey}
+                                  onChange={(e) =>
+                                    setIntegrations((prev) =>
+                                      prev.map((item, i) =>
+                                        i === globalIdx ? { ...item, reuseFromModuleKey: e.target.value } : item
+                                      )
+                                    )
+                                  }
+                                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                                >
+                                  <option value="">Selecione o módulo de origem...</option>
+                                  {modulesGrouped
+                                    .filter((other) => other.moduleKey !== mod.moduleKey)
+                                    .map((other) => (
+                                      <option key={other.moduleKey} value={other.moduleKey}>
+                                        {other.moduleName} ({other.moduleKey})
+                                      </option>
+                                    ))}
+                                </select>
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  Campos proibidos / a excluir (separados por vírgula)
+                                </label>
+                                <input
+                                  type="text"
+                                  value={intg.excludeFieldsText}
+                                  onChange={(e) =>
+                                    setIntegrations((prev) =>
+                                      prev.map((item, i) =>
+                                        i === globalIdx ? { ...item, excludeFieldsText: e.target.value } : item
+                                      )
+                                    )
+                                  }
+                                  placeholder="Ex: numero_motor, motor"
+                                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                />
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Caso 3: API Externa */}
+                          {intg.sourceKind === 'EXTERNAL_API' && (
+                            <>
+                              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Provedor *
+                                  </label>
+                                  <select
+                                    value={intg.providerId}
+                                    onChange={(e) =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx ? { ...item, providerId: e.target.value } : item
+                                        )
+                                      )
+                                    }
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                                  >
+                                    <option value="">Selecione um provedor...</option>
+                                    {providers.map((prov) => (
+                                      <option key={prov.id} value={prov.id}>
+                                        {prov.name} ({prov.httpMethod})
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Endpoint / Path
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={intg.endpointPath}
+                                    onChange={(e) =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx ? { ...item, endpointPath: e.target.value } : item
+                                        )
+                                      )
+                                    }
+                                    placeholder="Ex: /v1/consulta ou vazio"
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Nome do Campo da Busca
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={intg.queryParamName}
+                                    onChange={(e) =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx ? { ...item, queryParamName: e.target.value } : item
+                                        )
+                                      )
+                                    }
+                                    placeholder="Ex: placa, cpf ou query"
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Custo Unitário (R$)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={intg.unitCost}
+                                    onChange={(e) =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx ? { ...item, unitCost: Number(e.target.value) } : item
+                                        )
+                                      )
+                                    }
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                  />
+                                </div>
+                              </div>
+
+                              {/* Editor Visual Chave -> Valor para Parâmetros Extras */}
+                              <div className="space-y-2 pt-1">
+                                <div className="flex items-center justify-between">
+                                  <label className="text-[11px] font-semibold text-slate-600">
+                                    Parâmetros Extras da Consulta (opcional — ex: chave{' '}
+                                    <code className="font-mono">api</code>)
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx
+                                            ? {
+                                                ...item,
+                                                extraParamsRows: [...item.extraParamsRows, { key: '', value: '' }],
+                                              }
+                                            : item
+                                        )
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 text-[11px] font-bold text-anavel-blue hover:underline"
+                                  >
+                                    <Plus className="w-3 h-3" /> Adicionar parâmetro
+                                  </button>
+                                </div>
+
+                                {intg.extraParamsRows.length > 0 && (
+                                  <div className="space-y-1.5">
+                                    {intg.extraParamsRows.map((row, rIdx) => (
+                                      <div key={rIdx} className="flex items-center gap-2">
+                                        <input
+                                          type="text"
+                                          value={row.key}
+                                          onChange={(e) =>
+                                            setIntegrations((prev) =>
+                                              prev.map((item, i) =>
+                                                i === globalIdx
+                                                  ? {
+                                                      ...item,
+                                                      extraParamsRows: item.extraParamsRows.map((r, ri) =>
+                                                        ri === rIdx ? { ...r, key: e.target.value } : r
+                                                      ),
+                                                    }
+                                                  : item
+                                              )
+                                            )
+                                          }
+                                          placeholder="Nome (ex: api)"
+                                          className="w-44 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                        />
+                                        <span className="text-slate-400 text-xs">=</span>
+                                        <input
+                                          type="text"
+                                          value={row.value}
+                                          onChange={(e) =>
+                                            setIntegrations((prev) =>
+                                              prev.map((item, i) =>
+                                                i === globalIdx
+                                                  ? {
+                                                      ...item,
+                                                      extraParamsRows: item.extraParamsRows.map((r, ri) =>
+                                                        ri === rIdx ? { ...r, value: e.target.value } : r
+                                                      ),
+                                                    }
+                                                  : item
+                                              )
+                                            )
+                                          }
+                                          placeholder="Valor"
+                                          className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setIntegrations((prev) =>
+                                              prev.map((item, i) =>
+                                                i === globalIdx
+                                                  ? {
+                                                      ...item,
+                                                      extraParamsRows: item.extraParamsRows.filter(
+                                                        (_, ri) => ri !== rIdx
+                                                      ),
+                                                    }
+                                                  : item
+                                              )
+                                            )
+                                          }
+                                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                                          aria-label="Remover parâmetro"
+                                        >
+                                          <Trash2 className="w-3.5 h-3.5" />
+                                        </button>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Campos avançados opcionais */}
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Bloco Raiz dos Dados (opcional)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={intg.responseDataPath}
+                                    onChange={(e) =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx ? { ...item, responseDataPath: e.target.value } : item
+                                        )
+                                      )
+                                    }
+                                    placeholder="Vazio para usar o JSON completo"
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Caminho de Validação de Sucesso (opcional)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    value={intg.successCheckPath}
+                                    onChange={(e) =>
+                                      setIntegrations((prev) =>
+                                        prev.map((item, i) =>
+                                          i === globalIdx ? { ...item, successCheckPath: e.target.value } : item
+                                        )
+                                      )
+                                    }
+                                    placeholder="Ex: success ou api_central.success"
+                                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
+                                  />
+                                </div>
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      ))}
+
                       <button
                         type="button"
-                        onClick={() =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) =>
-                              i === idx
-                                ? { ...item, extraParamsRows: [...item.extraParamsRows, { key: '', value: '' }] }
-                                : item
-                            )
-                          )
-                        }
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-anavel-blue hover:underline"
+                        onClick={() => handleAddFallbackInModule(mod)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-dashed border-anavel-blue/60 text-anavel-blue text-xs font-bold hover:bg-anavel-blueSoft"
                       >
-                        <Plus className="w-3 h-3" /> Adicionar parâmetro
+                        <Plus className="w-3.5 h-3.5" />
+                        Adicionar Fallback neste Módulo
                       </button>
                     </div>
-
-                    {intg.extraParamsRows.length > 0 && (
-                      <div className="space-y-1.5">
-                        {intg.extraParamsRows.map((row, rIdx) => (
-                          <div key={rIdx} className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={row.key}
-                              onChange={(e) =>
-                                setIntegrations((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? {
-                                          ...item,
-                                          extraParamsRows: item.extraParamsRows.map((r, ri) =>
-                                            ri === rIdx ? { ...r, key: e.target.value } : r
-                                          ),
-                                        }
-                                      : item
-                                  )
-                                )
-                              }
-                              placeholder="Nome (ex: api)"
-                              className="w-44 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                            />
-                            <span className="text-slate-400 text-xs">=</span>
-                            <input
-                              type="text"
-                              value={row.value}
-                              onChange={(e) =>
-                                setIntegrations((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? {
-                                          ...item,
-                                          extraParamsRows: item.extraParamsRows.map((r, ri) =>
-                                            ri === rIdx ? { ...r, value: e.target.value } : r
-                                          ),
-                                        }
-                                      : item
-                                  )
-                                )
-                              }
-                              placeholder="Valor"
-                              className="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setIntegrations((prev) =>
-                                  prev.map((item, i) =>
-                                    i === idx
-                                      ? {
-                                          ...item,
-                                          extraParamsRows: item.extraParamsRows.filter((_, ri) => ri !== rIdx),
-                                        }
-                                      : item
-                                  )
-                                )
-                              }
-                              className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
-                              aria-label="Remover parâmetro"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                   </div>
+                ))}
+              </div>
 
-                  {/* Campos avançados opcionais */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Bloco Raiz dos Dados (opcional — ou clique em "Usar como raiz" no JSON abaixo)
-                      </label>
-                      <input
-                        type="text"
-                        value={intg.responseDataPath}
-                        onChange={(e) =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, responseDataPath: e.target.value } : item
-                            )
-                          )
-                        }
-                        placeholder="Vazio para usar o JSON completo"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                        Caminho de Validação de Sucesso (opcional)
-                      </label>
-                      <input
-                        type="text"
-                        value={intg.successCheckPath}
-                        onChange={(e) =>
-                          setIntegrations((prev) =>
-                            prev.map((item, i) =>
-                              i === idx ? { ...item, successCheckPath: e.target.value } : item
-                            )
-                          )
-                        }
-                        placeholder="Ex: success ou api_central.success"
-                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono bg-white"
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-
+              {/* Barra Inferior da Etapa 1: Adicionar Novo Módulo + Teste */}
               <div className="flex flex-wrap items-end justify-between gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200">
                 <button
                   type="button"
-                  onClick={() =>
-                    setIntegrations((prev) => [
-                      ...prev,
-                      { ...EMPTY_INTEGRATION, priority: prev.length + 1, role: 'CONTINGENCY' },
-                    ])
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl border border-dashed border-anavel-blue text-anavel-blue text-xs font-bold hover:bg-anavel-blueSoft"
+                  onClick={handleAddModule}
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-anavel-greenSoft border border-green-300 text-anavel-green text-xs font-extrabold hover:bg-green-100"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Adicionar Contingência
+                  <Layers className="w-4 h-4" />
+                  + Adicionar Módulo (Produto Composto)
                 </button>
 
                 {/* Probe: Testar API e Carregar JSON Formatado */}
@@ -897,9 +1243,7 @@ export default function GerenciarProdutos() {
                     ) : (
                       <FlaskConical className="w-3.5 h-3.5" />
                     )}
-                    {integrations.filter((i) => i.providerId).length > 1
-                      ? 'Testar Cadeia e Carregar JSON'
-                      : 'Testar e Carregar JSON'}
+                    Testar e Carregar JSON
                   </button>
                 </div>
               </div>
@@ -979,7 +1323,7 @@ export default function GerenciarProdutos() {
                       {probeMeta && !probeMeta.success && (
                         <p className="text-[11px] text-red-700/90 mt-0.5">
                           Esta resposta veio da <strong>API externa consultada</strong> (não é erro do ANAVEL).
-                          Adicione uma Contingência, ajuste os parâmetros ou cole um JSON de exemplo.
+                          Adicione um Fallback no módulo, ajuste os parâmetros ou cole um JSON de exemplo.
                         </p>
                       )}
                       {probeMeta && (
@@ -1075,16 +1419,11 @@ export default function GerenciarProdutos() {
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() =>
-                            setIntegrations((prev) => [
-                              ...prev,
-                              { ...EMPTY_INTEGRATION, priority: prev.length + 1, role: 'CONTINGENCY' },
-                            ])
-                          }
+                          onClick={() => handleAddFallbackInModule(modulesGrouped[0])}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-anavel-blue hover:bg-anavel-blueHover text-white text-xs font-bold"
                         >
                           <Plus className="w-3.5 h-3.5" />
-                          Adicionar Contingência
+                          Adicionar Fallback no Módulo 1
                         </button>
                         <button
                           type="button"
@@ -1216,24 +1555,49 @@ export default function GerenciarProdutos() {
                   <input
                     type="text"
                     value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase())}
-                    placeholder="Ex: VEIC-01"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    onChange={(e) => {
+                      const v = e.target.value.toUpperCase();
+                      setCode(v);
+                      handleCodeOrNameChange(v, name);
+                    }}
+                    placeholder="Ex: AN2"
+                    className={`w-full px-3 py-2 rounded-xl border text-xs font-mono ${
+                      duplicateCodeProduct ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                     required
                   />
+                  {duplicateCodeProduct && (
+                    <p className="text-[11px] text-red-600 font-semibold mt-1">
+                      Já existe um produto com o código {duplicateCodeProduct.code}.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Slug (rota automática API B2B) *
+                    Slug único (rota API B2B) *
                   </label>
                   <input
                     type="text"
                     value={slug}
-                    onChange={(e) => setSlug(e.target.value.toLowerCase())}
-                    placeholder="consulta-veicular"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                    onChange={(e) => {
+                      setSlugManuallyEdited(true);
+                      setSlug(slugify(e.target.value));
+                    }}
+                    placeholder="gerado-automaticamente"
+                    className={`w-full px-3 py-2 rounded-xl border text-xs font-mono ${
+                      duplicateSlugProduct ? 'border-red-500 bg-red-50/40' : 'border-slate-300'
+                    }`}
                     required
                   />
+                  {duplicateSlugProduct ? (
+                    <p className="text-[11px] text-red-600 font-semibold mt-1">
+                      Slug já usado por {duplicateSlugProduct.code} ({duplicateSlugProduct.name}). Use um slug único!
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-slate-400 mt-1 font-mono">
+                      Endpoint: /v1/consulta/{slug || '...'}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -1272,7 +1636,11 @@ export default function GerenciarProdutos() {
                   <input
                     type="text"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setName(v);
+                      handleCodeOrNameChange(code, v);
+                    }}
                     placeholder="Nome comercial exibido aos associados"
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                     required
@@ -1341,10 +1709,12 @@ export default function GerenciarProdutos() {
                 </div>
               </div>
 
-              {/* Simulador de Margem em Tempo Real */}
+              {/* Simulador de Margem em Tempo Real (soma de todos os módulos) */}
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
-                  <span className="text-slate-500">Custo Primária:</span>{' '}
+                  <span className="text-slate-500">
+                    Custo Primária ({modulesGrouped.length} módulo{modulesGrouped.length > 1 ? 's' : ''}):
+                  </span>{' '}
                   <strong className="font-mono">{formatCurrency(primaryCost)}</strong>
                 </div>
                 <div>
@@ -1413,9 +1783,9 @@ export default function GerenciarProdutos() {
                   <strong>API B2B:</strong> <code className="font-mono">/v1/consulta/{slug || '—'}</code>
                 </p>
                 <p>
-                  <strong>Integrações configuradas:</strong> {integrations.filter((i) => i.providerId).length} ·{' '}
-                  <strong>Parâmetros selecionados no laudo:</strong>{' '}
-                  {selectedFields.length > 0 ? selectedFields.length : 'Automático (todos preenchidos)'}
+                  <strong>Módulos configurados:</strong> {modulesGrouped.length} (
+                  {modulesGrouped.map((m) => m.moduleName).join(' · ')}) ·{' '}
+                  <strong>Total de fontes/etapas:</strong> {integrations.length}
                 </p>
                 <p>
                   <strong>Preço de venda:</strong> {formatCurrency(salePrice)} ·{' '}
@@ -1462,7 +1832,7 @@ export default function GerenciarProdutos() {
               <tr>
                 <th className="px-4 py-3">Produto</th>
                 <th className="px-4 py-3">API B2B</th>
-                <th className="px-4 py-3">Fontes</th>
+                <th className="px-4 py-3">Módulos / Fontes</th>
                 <th className="px-4 py-3 text-right">Custo</th>
                 <th className="px-4 py-3 text-right">Venda</th>
                 <th className="px-4 py-3 text-right">Margem</th>
@@ -1483,44 +1853,50 @@ export default function GerenciarProdutos() {
                   </td>
                 </tr>
               ) : (
-                products.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/70">
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <Package className="w-3.5 h-3.5 text-anavel-blue" />
-                        <span className="font-mono font-bold text-anavel-blue">{p.code}</span>
-                        <span className="font-semibold text-slate-900">{p.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-slate-600">/v1/consulta/{p.slug}</td>
-                    <td className="px-4 py-3 text-slate-600">{p.integrations?.length || 0} fonte(s)</td>
-                    <td className="px-4 py-3 text-right font-mono text-amber-700">
-                      {formatCurrency(p.pricingSummary?.primaryCost)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
-                      {formatCurrency(p.salePrice)}
-                    </td>
-                    <td className="px-4 py-3 text-right font-mono font-bold text-anavel-green">
-                      {formatCurrency(p.pricingSummary?.margin)}
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => handleEdit(p)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-anavel-blueSoft text-anavel-blue font-semibold"
-                      >
-                        <Edit2 className="w-3 h-3" /> Editar
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDelete(p.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-red-600 hover:bg-red-50 font-semibold"
-                      >
-                        <Trash2 className="w-3 h-3" /> Excluir
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                products.map((p) => {
+                  const modCount = new Set((p.integrations || []).map((i: any) => i.moduleKey || 'default')).size;
+                  return (
+                    <tr key={p.id} className="hover:bg-slate-50/70">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Package className="w-3.5 h-3.5 text-anavel-blue" />
+                          <span className="font-mono font-bold text-anavel-blue">{p.code}</span>
+                          <span className="font-semibold text-slate-900">{p.name}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-slate-600">/v1/consulta/{p.slug}</td>
+                      <td className="px-4 py-3 text-slate-600">
+                        {modCount > 1 ? `${modCount} módulos · ` : ''}
+                        {p.integrations?.length || 0} etapa(s)
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-amber-700">
+                        {formatCurrency(p.pricingSummary?.primaryCost)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-900">
+                        {formatCurrency(p.salePrice)}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-bold text-anavel-green">
+                        {formatCurrency(p.pricingSummary?.margin)}
+                      </td>
+                      <td className="px-4 py-3 text-right space-x-2">
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(p)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-anavel-blueSoft text-anavel-blue font-semibold"
+                        >
+                          <Edit2 className="w-3 h-3" /> Editar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p.id)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-red-600 hover:bg-red-50 font-semibold"
+                        >
+                          <Trash2 className="w-3 h-3" /> Excluir
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -1550,14 +1926,7 @@ export default function GerenciarProdutos() {
                   onChange={(e) => {
                     const val = e.target.value;
                     setQuickCatName(val);
-                    setQuickCatSlug(
-                      val
-                        .toLowerCase()
-                        .normalize('NFD')
-                        .replace(/[\u0300-\u036f]/g, '')
-                        .replace(/[^a-z0-9]+/g, '-')
-                        .replace(/^-|-$/g, '')
-                    );
+                    setQuickCatSlug(slugify(val));
                   }}
                   placeholder="Ex: Consultas Veiculares"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 focus:border-anavel-blue outline-none"
@@ -1570,7 +1939,7 @@ export default function GerenciarProdutos() {
                 <input
                   type="text"
                   value={quickCatSlug}
-                  onChange={(e) => setQuickCatSlug(e.target.value.toLowerCase())}
+                  onChange={(e) => setQuickCatSlug(slugify(e.target.value))}
                   placeholder="consultas-veiculares"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:border-anavel-blue outline-none"
                   required

@@ -305,7 +305,7 @@ export const listProductsAdmin = async (_req: AuthenticatedRequest, res: Respons
     include: {
       category: true,
       integrations: {
-        orderBy: { priority: 'asc' },
+        orderBy: [{ moduleOrder: 'asc' }, { priority: 'asc' }],
         include: {
           provider: {
             select: { id: true, name: true, slug: true, type: true, isActive: true },
@@ -318,8 +318,25 @@ export const listProductsAdmin = async (_req: AuthenticatedRequest, res: Respons
   });
 
   const formatted = products.map((p) => {
-    const primaryCost = p.integrations[0] ? Number(p.integrations[0].unitCost) : 0;
-    const maxContingencyCost = p.integrations.reduce((acc, i) => Math.max(acc, Number(i.unitCost)), 0);
+    // Agrupa por módulo para somar custo primário e pior contingência corretamente em produtos compostos
+    const byModule = new Map<string, typeof p.integrations>();
+    for (const i of p.integrations) {
+      const mKey = i.moduleKey || 'default';
+      const arr = byModule.get(mKey) || [];
+      arr.push(i);
+      byModule.set(mKey, arr);
+    }
+
+    let primaryCost = 0;
+    let maxContingencyCost = 0;
+    for (const list of byModule.values()) {
+      const sorted = [...list].sort((a, b) => a.priority - b.priority);
+      primaryCost += sorted[0] ? Number(sorted[0].unitCost) : 0;
+      maxContingencyCost += sorted.reduce((acc, i) => Math.max(acc, Number(i.unitCost)), 0);
+    }
+    primaryCost = Math.round(primaryCost * 10000) / 10000;
+    maxContingencyCost = Math.round(maxContingencyCost * 10000) / 10000;
+
     const salePrice = Number(p.salePrice);
     const margin = Math.round((salePrice - primaryCost) * 100) / 100;
     const marginPct = primaryCost > 0 ? Math.round(((salePrice - primaryCost) / primaryCost) * 1000) / 10 : 100;
@@ -365,45 +382,66 @@ export const createProduct = async (req: AuthenticatedRequest, res: Response) =>
     return res.status(400).json({ success: false, message: 'Código, slug e nome do produto são obrigatórios.' });
   }
 
-  const product = await prisma.product.create({
-    data: {
-      categoryId: categoryId || null,
-      code: String(code).trim().toUpperCase(),
-      slug: String(slug).trim().toLowerCase(),
-      slugAliases: Array.isArray(slugAliases) ? slugAliases.map((a: string) => a.trim().toLowerCase()).filter(Boolean) : [],
-      name: String(name).trim(),
-      description: description ? String(description).trim() : null,
-      features: Array.isArray(features) ? features.map((f: string) => f.trim()).filter(Boolean) : [],
-      inputType: inputType || 'PLACA',
-      executionMode: executionMode || 'HYBRID',
-      salePrice: Number(salePrice || 0),
-      sharedReusePrice: Number(sharedReusePrice || 0),
-      displayTemplate: displayTemplate || 'UNIVERSAL',
-      displayConfig: displayConfig || null,
-      isActive: isActive !== false,
-      sortOrder: Number(sortOrder || 0),
-      integrations: Array.isArray(integrations)
-        ? {
-            create: integrations.map((intg: any, idx: number) => ({
-              providerId: intg.providerId,
-              priority: Number(intg.priority ?? idx + 1),
-              role: intg.role || (idx === 0 ? 'PRIMARY' : 'CONTINGENCY'),
-              endpointPath: intg.endpointPath || '',
-              queryParamName: intg.queryParamName || 'query',
-              extraParams: intg.extraParams || null,
-              unitCost: Number(intg.unitCost || 0),
-              successCheckPath: intg.successCheckPath || null,
-              responseDataPath: intg.responseDataPath || null,
-              fieldMapping: intg.fieldMapping || null,
-              isActive: intg.isActive !== false,
-            })),
-          }
-        : undefined,
-    },
-    include: { integrations: { orderBy: { priority: 'asc' } }, category: true },
+  const mapIntegrationInput = (intg: any, idx: number) => ({
+    providerId: (intg.sourceKind || 'EXTERNAL_API') === 'EXTERNAL_API' ? intg.providerId || null : null,
+    moduleKey: String(intg.moduleKey || 'default').trim().toLowerCase(),
+    moduleName: intg.moduleName ? String(intg.moduleName).trim() : null,
+    moduleOrder: Number(intg.moduleOrder ?? 1),
+    sourceKind: String(intg.sourceKind || 'EXTERNAL_API').toUpperCase(),
+    reuseFromModuleKey: intg.reuseFromModuleKey ? String(intg.reuseFromModuleKey).trim().toLowerCase() : null,
+    excludeFields: Array.isArray(intg.excludeFields)
+      ? intg.excludeFields.map((f: string) => String(f).trim()).filter(Boolean)
+      : [],
+    priority: Number(intg.priority ?? idx + 1),
+    role: intg.role || (idx === 0 ? 'PRIMARY' : 'CONTINGENCY'),
+    endpointPath: intg.endpointPath || '',
+    queryParamName: intg.queryParamName || 'query',
+    extraParams: intg.extraParams || null,
+    unitCost: (intg.sourceKind || 'EXTERNAL_API') === 'EXTERNAL_API' ? Number(intg.unitCost || 0) : 0,
+    successCheckPath: intg.successCheckPath || null,
+    responseDataPath: intg.responseDataPath || null,
+    fieldMapping: intg.fieldMapping || null,
+    isActive: intg.isActive !== false,
   });
 
-  return res.status(201).json({ success: true, product });
+  try {
+    const product = await prisma.product.create({
+      data: {
+        categoryId: categoryId || null,
+        code: String(code).trim().toUpperCase(),
+        slug: String(slug).trim().toLowerCase(),
+        slugAliases: Array.isArray(slugAliases)
+          ? slugAliases.map((a: string) => a.trim().toLowerCase()).filter(Boolean)
+          : [],
+        name: String(name).trim(),
+        description: description ? String(description).trim() : null,
+        features: Array.isArray(features) ? features.map((f: string) => f.trim()).filter(Boolean) : [],
+        inputType: inputType || 'PLACA',
+        executionMode: executionMode || 'HYBRID',
+        salePrice: Number(salePrice || 0),
+        sharedReusePrice: Number(sharedReusePrice || 0),
+        displayTemplate: displayTemplate || 'UNIVERSAL',
+        displayConfig: displayConfig || null,
+        isActive: isActive !== false,
+        sortOrder: Number(sortOrder || 0),
+        integrations: Array.isArray(integrations)
+          ? { create: integrations.map(mapIntegrationInput) }
+          : undefined,
+      },
+      include: { integrations: { orderBy: [{ moduleOrder: 'asc' }, { priority: 'asc' }] }, category: true },
+    });
+
+    return res.status(201).json({ success: true, product });
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      const fields = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'código ou slug';
+      return res.status(409).json({
+        success: false,
+        message: `Já existe um produto cadastrado com este ${fields}. Escolha um valor único.`,
+      });
+    }
+    throw err;
+  }
 };
 
 export const updateProduct = async (req: AuthenticatedRequest, res: Response) => {
@@ -427,56 +465,77 @@ export const updateProduct = async (req: AuthenticatedRequest, res: Response) =>
     integrations,
   } = req.body || {};
 
-  const product = await prisma.$transaction(async (tx) => {
-    if (Array.isArray(integrations)) {
-      await tx.productIntegration.deleteMany({ where: { productId: id } });
-    }
+  try {
+    const product = await prisma.$transaction(async (tx) => {
+      if (Array.isArray(integrations)) {
+        await tx.productIntegration.deleteMany({ where: { productId: id } });
+      }
 
-    return tx.product.update({
-      where: { id },
-      data: {
-        ...(categoryId !== undefined ? { categoryId: categoryId || null } : {}),
-        ...(code !== undefined ? { code: String(code).trim().toUpperCase() } : {}),
-        ...(slug !== undefined ? { slug: String(slug).trim().toLowerCase() } : {}),
-        ...(slugAliases !== undefined
-          ? { slugAliases: slugAliases.map((a: string) => a.trim().toLowerCase()).filter(Boolean) }
-          : {}),
-        ...(name !== undefined ? { name: String(name).trim() } : {}),
-        ...(description !== undefined ? { description: description ? String(description).trim() : null } : {}),
-        ...(features !== undefined ? { features: features.map((f: string) => f.trim()).filter(Boolean) } : {}),
-        ...(inputType !== undefined ? { inputType } : {}),
-        ...(executionMode !== undefined ? { executionMode } : {}),
-        ...(salePrice !== undefined ? { salePrice: Number(salePrice) } : {}),
-        ...(sharedReusePrice !== undefined ? { sharedReusePrice: Number(sharedReusePrice) } : {}),
-        ...(displayTemplate !== undefined ? { displayTemplate } : {}),
-        ...(displayConfig !== undefined ? { displayConfig } : {}),
-        ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
-        ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
-        ...(Array.isArray(integrations)
-          ? {
-              integrations: {
-                create: integrations.map((intg: any, idx: number) => ({
-                  providerId: intg.providerId,
-                  priority: Number(intg.priority ?? idx + 1),
-                  role: intg.role || (idx === 0 ? 'PRIMARY' : 'CONTINGENCY'),
-                  endpointPath: intg.endpointPath || '',
-                  queryParamName: intg.queryParamName || 'query',
-                  extraParams: intg.extraParams || null,
-                  unitCost: Number(intg.unitCost || 0),
-                  successCheckPath: intg.successCheckPath || null,
-                  responseDataPath: intg.responseDataPath || null,
-                  fieldMapping: intg.fieldMapping || null,
-                  isActive: intg.isActive !== false,
-                })),
-              },
-            }
-          : {}),
-      },
-      include: { integrations: { orderBy: { priority: 'asc' } }, category: true },
+      return tx.product.update({
+        where: { id },
+        data: {
+          ...(categoryId !== undefined ? { categoryId: categoryId || null } : {}),
+          ...(code !== undefined ? { code: String(code).trim().toUpperCase() } : {}),
+          ...(slug !== undefined ? { slug: String(slug).trim().toLowerCase() } : {}),
+          ...(slugAliases !== undefined
+            ? { slugAliases: slugAliases.map((a: string) => a.trim().toLowerCase()).filter(Boolean) }
+            : {}),
+          ...(name !== undefined ? { name: String(name).trim() } : {}),
+          ...(description !== undefined ? { description: description ? String(description).trim() : null } : {}),
+          ...(features !== undefined ? { features: features.map((f: string) => f.trim()).filter(Boolean) } : {}),
+          ...(inputType !== undefined ? { inputType } : {}),
+          ...(executionMode !== undefined ? { executionMode } : {}),
+          ...(salePrice !== undefined ? { salePrice: Number(salePrice) } : {}),
+          ...(sharedReusePrice !== undefined ? { sharedReusePrice: Number(sharedReusePrice) } : {}),
+          ...(displayTemplate !== undefined ? { displayTemplate } : {}),
+          ...(displayConfig !== undefined ? { displayConfig } : {}),
+          ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
+          ...(sortOrder !== undefined ? { sortOrder: Number(sortOrder) } : {}),
+          ...(Array.isArray(integrations)
+            ? {
+                integrations: {
+                  create: integrations.map((intg: any, idx: number) => ({
+                    providerId: (intg.sourceKind || 'EXTERNAL_API') === 'EXTERNAL_API' ? intg.providerId || null : null,
+                    moduleKey: String(intg.moduleKey || 'default').trim().toLowerCase(),
+                    moduleName: intg.moduleName ? String(intg.moduleName).trim() : null,
+                    moduleOrder: Number(intg.moduleOrder ?? 1),
+                    sourceKind: String(intg.sourceKind || 'EXTERNAL_API').toUpperCase(),
+                    reuseFromModuleKey: intg.reuseFromModuleKey
+                      ? String(intg.reuseFromModuleKey).trim().toLowerCase()
+                      : null,
+                    excludeFields: Array.isArray(intg.excludeFields)
+                      ? intg.excludeFields.map((f: string) => String(f).trim()).filter(Boolean)
+                      : [],
+                    priority: Number(intg.priority ?? idx + 1),
+                    role: intg.role || (idx === 0 ? 'PRIMARY' : 'CONTINGENCY'),
+                    endpointPath: intg.endpointPath || '',
+                    queryParamName: intg.queryParamName || 'query',
+                    extraParams: intg.extraParams || null,
+                    unitCost: (intg.sourceKind || 'EXTERNAL_API') === 'EXTERNAL_API' ? Number(intg.unitCost || 0) : 0,
+                    successCheckPath: intg.successCheckPath || null,
+                    responseDataPath: intg.responseDataPath || null,
+                    fieldMapping: intg.fieldMapping || null,
+                    isActive: intg.isActive !== false,
+                  })),
+                },
+              }
+            : {}),
+        },
+        include: { integrations: { orderBy: [{ moduleOrder: 'asc' }, { priority: 'asc' }] }, category: true },
+      });
     });
-  });
 
-  return res.json({ success: true, product });
+    return res.json({ success: true, product });
+  } catch (err: any) {
+    if (err?.code === 'P2002') {
+      const fields = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'código ou slug';
+      return res.status(409).json({
+        success: false,
+        message: `Já existe um produto cadastrado com este ${fields}. Escolha um valor único.`,
+      });
+    }
+    throw err;
+  }
 };
 
 export const deleteProduct = async (req: AuthenticatedRequest, res: Response) => {
